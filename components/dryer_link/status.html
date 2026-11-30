@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Dryer Link</title>
+<style>
+/* Layout: the module's lights at the top, as they are right now; what the dryer is doing set over the foot of that
+   picture; then what you can do, then the module itself. One column on a phone, two on a wide screen.
+   The look is the setup walkthrough's: one dark bench, system type, and colour kept for the two lights
+   (yellow = dryer answering, green = on Wi-Fi) and for trouble. */
+:root{--bg:#0A0B0D;--surface:#15171B;--line:rgba(255,255,255,.09);--line2:rgba(255,255,255,.24);--ink:#F3F1EC;--ink2:#B6B9C0;--ink3:#8C919B;--soft:#D7D9DE;
+  --yellow:#FFB81F;--green:#4ADE80;--bad:#FF8A75;--badink:#FFB3A6;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,"Roboto Mono",Menlo,Consolas,monospace;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--font);-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
+[hidden]{display:none!important}
+.device{position:relative;max-width:460px;margin:0 auto;min-height:100dvh;background:var(--bg)}
+.wrap{position:relative;min-height:100dvh;padding-bottom:max(28px,env(safe-area-inset-bottom,0px))}
+.top{position:absolute;left:0;right:0;top:0;z-index:3;height:calc(56px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) max(10px,env(safe-area-inset-right,0px)) 0 max(24px,env(safe-area-inset-left,0px));display:flex;align-items:center;justify-content:space-between}
+.brand{font-size:15px;font-weight:650;letter-spacing:.01em}
+.help{appearance:none;border:0;background:none;color:var(--soft);font:500 15px var(--font);min-width:56px;min-height:44px;cursor:pointer;border-radius:10px}
+
+/* the picture: a fixed-shape window onto a render of the board, with labels pinned to its lights */
+.stage{position:relative;width:100%;overflow:hidden;aspect-ratio:390/286;max-width:100%}
+.stage img{position:absolute;display:block;max-width:none;height:auto;transition:opacity .4s ease}
+.stage.dim img{opacity:.3}
+.stage:before,.stage:after{content:"";position:absolute;left:0;right:0;z-index:1;pointer-events:none}
+.stage:before{top:0;height:96px;background:linear-gradient(180deg,rgba(10,11,13,.86),rgba(10,11,13,0))}
+.stage:after{bottom:0;height:46%;background:linear-gradient(180deg,rgba(10,11,13,0),var(--bg) 88%)}
+.co{position:absolute;z-index:2;height:30px;padding:0 12px 0 10px;border-radius:15px;background:rgba(10,11,13,.8);border:1px solid rgba(255,255,255,.16);display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;white-space:nowrap}
+.co i{width:8px;height:8px;border-radius:50%;flex:none}
+.co i.off{background:none;border:1.5px solid var(--ink3)}
+.ln{position:absolute;z-index:2;width:1px;background:rgba(243,241,236,.7)}
+@keyframes breathe{0%,100%{opacity:.35}50%{opacity:1}}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.pad{padding-left:max(24px,env(safe-area-inset-left,0px));padding-right:max(24px,env(safe-area-inset-right,0px))}
+.col{min-width:0}
+.over{font:11.5px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--ink3);margin:0}
+h1{margin:22px 0 0;font-size:31px;line-height:35px;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+h1:focus{outline:none}
+h2{margin:0;font-size:15.5px;font-weight:600}
+p{margin:0}
+.lead{margin-top:10px;font-size:17px;line-height:25px;color:var(--ink2);text-wrap:pretty}
+.lead b,.txt14 b{color:var(--ink);font-weight:600}
+.txt14{font-size:14.5px;line-height:21px;color:var(--ink2);text-wrap:pretty}
+.fine{font-size:13.5px;line-height:20px;color:var(--ink3);text-wrap:pretty}
+.mono{font-family:var(--mono)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* what the dryer is doing: set over the foot of the picture */
+#now{position:relative;z-index:2;margin-top:-62px;animation:in .3s ease both}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tag{display:flex;align-items:center;gap:6px;font:11.5px var(--mono);letter-spacing:.09em;color:var(--ink2)}
+.tag.off{color:var(--ink3)}
+.dotl{width:8px;height:8px;border-radius:50%;background:var(--ink);flex:none;animation:breathe 1.6s ease-in-out infinite}
+.tag .dotl{width:6px;height:6px}
+h1.big{margin-top:6px;font-size:46px;line-height:50px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+h1.big span{font-size:24px;font-weight:600;letter-spacing:-.01em;color:var(--ink2)}
+h1.big.word{font-size:36px;line-height:40px;letter-spacing:-.025em}
+.blk{margin-top:30px}
+.blk > .over + *{margin-top:12px}
+
+.btn{appearance:none;border:0;width:100%;min-height:56px;border-radius:14px;font:600 17px/1.2 var(--font);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;padding:8px 14px;text-decoration:none}
+.btn:active{transform:scale(.985)}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.sec{background:transparent;border:1px solid var(--line2);color:var(--ink);min-height:50px;font-size:16px}
+.btn.txt{background:none;color:var(--soft);min-height:48px;font-weight:500;font-size:15.5px}
+.btn[disabled]{opacity:.5;pointer-events:none}
+.stack{display:flex;flex-direction:column;gap:6px}
+.pair{display:flex;gap:10px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+
+.card{margin-top:22px;border-radius:14px;background:var(--surface);border:1px solid var(--line)}
+.card.stale{opacity:.55}
+.row{min-height:48px;padding:6px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.row + .row,.card .rule{border-top:1px solid var(--line)}
+.row dt,.row .k{font-size:14.5px;color:var(--ink2)}
+.row dd{margin:0;font-size:15.5px;font-weight:500;text-align:right;word-break:break-word;display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.row dd i{width:8px;height:8px;border-radius:50%;flex:none}
+dl{margin:0}
+.status{margin-top:18px;min-height:52px;padding:8px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;gap:12px;font-size:15.5px;font-weight:500}
+.live{padding:14px 16px 12px;display:flex;flex-direction:column;gap:4px}
+.pill{min-height:30px;padding:4px 12px;border-radius:15px;border:1px solid var(--line2);font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+.pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.card .pair{padding:4px 12px 12px}
+.opt{min-height:60px;padding:10px 8px 10px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.opt.box{margin-top:14px;border-radius:14px;border:1px solid var(--line);padding:8px 6px 8px 16px}
+.opt b{display:block;font-size:15px;font-weight:600}
+.opt span{display:block;font-size:13.5px;line-height:19px;color:var(--ink2);text-wrap:pretty}
+.opt > button{min-width:84px;height:44px;flex:none;border:0;border-radius:10px;background:rgba(255,255,255,.1);color:var(--ink);font:600 15px var(--font);cursor:pointer}
+/* a two-way choice in a row: the walkthrough's segmented control, small */
+.sw{flex:none;padding:3px;border-radius:13px;background:var(--bg);border:1px solid var(--line);display:flex;gap:3px}
+.sw button{min-width:50px;min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--soft);font:600 15px var(--font);cursor:pointer}
+.sw button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.sw.busy{opacity:.6}
+.sw button[disabled]{cursor:default}
+.alert{margin-top:14px;display:flex;align-items:flex-start;gap:8px;font-size:14.5px;line-height:21px;color:var(--badink)}
+.alert svg{flex:none;margin-top:2px}
+.note{margin-top:14px;display:flex;align-items:flex-start;gap:10px;font-size:14.5px;line-height:21px;color:var(--ink2)}
+.note i{width:8px;height:8px;border-radius:50%;flex:none;margin-top:7px;background:var(--ink3)}
+
+label{display:block;margin-top:22px;font-size:14px;font-weight:500;color:var(--ink2)}
+.field{position:relative;margin-top:8px}
+.field input{width:100%;height:56px;border-radius:14px;background:var(--bg);border:1px solid rgba(255,255,255,.28);color:var(--ink);font:17px var(--mono);letter-spacing:.01em;padding:0 16px}
+.field.err input{border:1.5px solid var(--bad)}
+
+.banner{position:fixed;left:12px;right:12px;top:max(10px,env(safe-area-inset-top,0px));z-index:9;background:#3A1712;border:1px solid var(--bad);color:#FFE3DD;border-radius:14px;padding:12px 14px;font-size:14.5px;line-height:21px;font-weight:500;max-width:436px;margin:0 auto}
+.sheet{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.6);display:flex;align-items:flex-end}
+.sheet > div{width:100%;max-width:460px;margin:0 auto;max-height:86%;overflow:auto;background:var(--surface);border-top:1px solid rgba(255,255,255,.1);border-radius:22px 22px 0 0;padding:10px max(24px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(24px,env(safe-area-inset-left,0px));display:flex;flex-direction:column}
+.grab{align-self:center;width:38px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);flex:none}
+.shd{margin-top:8px;display:flex;align-items:center;justify-content:space-between}
+.shd h1{margin:0;font-size:26px;line-height:32px}
+.shd button{appearance:none;border:0;background:none;color:var(--ink);font:600 15.5px var(--font);min-width:60px;min-height:44px;margin-right:-10px;cursor:pointer;border-radius:10px}
+.acts{margin-top:18px;border-bottom:1px solid var(--line)}
+.acts button{appearance:none;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font-family:var(--font);width:100%;min-height:72px;padding:12px 0;display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;cursor:pointer}
+.acts b{display:block;font-size:16.5px;font-weight:600}
+.acts svg{flex:none;margin-right:5px}
+.acts span span{display:block;margin-top:2px;font-size:14px;line-height:20px;color:var(--ink2)}
+.info{margin-top:20px;display:flex;flex-direction:column;gap:9px;font-size:13.5px;color:var(--ink3)}
+.info div{display:flex;justify-content:space-between;gap:16px}
+.info dt{flex:none;max-width:60%}
+.info dd{margin:0;font-family:var(--mono);color:var(--ink2);text-align:right;word-break:break-word}
+.info .grp{margin-top:10px;font:11.5px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--ink3)}
+.rep{margin:14px 0 0;padding:12px;border-radius:12px;background:var(--bg);font:12.5px/1.5 var(--mono);color:var(--ink2);white-space:pre-wrap;word-break:break-all}
+.rep.log{min-height:180px;max-height:46vh;overflow:auto;user-select:text}
+#foot{margin-top:26px;font:12.5px/1.6 var(--mono);color:var(--ink3);word-break:break-all}
+
+/* wide screens: the dryer on the left, the module on the right */
+@media (min-width:900px){
+  body:not(.demoing) .device,body.wide .device{max-width:960px}
+  body:not(.demoing) .cols,body.wide .cols{display:grid;grid-template-columns:minmax(0,460px) minmax(0,1fr);column-gap:28px}
+  body:not(.demoing) .col.b,body.wide .col.b{padding-top:calc(74px + env(safe-area-inset-top,0px))}
+  body:not(.demoing) .col.b > section:first-child .blk,body.wide .col.b > section:first-child .blk{margin-top:0}
+}
+
+/* preview controls: only when no module is behind the page */
+.demo{max-width:460px;margin:0 auto;padding:16px 24px 28px;font-size:13.5px;line-height:20px;color:var(--ink3);border-top:1px dashed rgba(255,255,255,.2)}
+.demo b{display:block;margin-bottom:8px;color:var(--ink2);font-weight:600}
+.demo .set{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.demo button{font:500 13.5px var(--font);min-height:40px;border:1px solid var(--line2);background:none;color:var(--ink);border-radius:20px;padding:0 14px;cursor:pointer}
+.demo button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.demo .wideonly{display:none}
+@media (min-width:820px){
+  body.demoing{display:flex;justify-content:center;align-items:flex-start;gap:36px;padding:24px;min-height:100dvh;background:#050506}
+  .demoing .device{width:390px;max-width:none;margin:0;flex:none;height:min(844px,calc(100dvh - 48px));min-height:0;border-radius:38px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 0 0 9px #111316,0 0 0 10px rgba(255,255,255,.1),0 40px 90px rgba(0,0,0,.7)}
+  .demoing .wrap{height:100%;min-height:0;overflow:auto;scrollbar-width:none}
+  .demoing .wrap::-webkit-scrollbar{display:none}
+  .demoing .sheet,.demoing .banner{position:absolute}
+  .demoing .banner{top:10px}
+  .demoing .demo{width:300px;margin:0;padding:8px 0 0;border:0;flex:none}
+  .demo .wideonly{display:block}
+}
+@media (min-width:900px){
+  body.demoing.wide{flex-direction:column;align-items:center;gap:20px}
+  body.wide .device{width:min(960px,100%);height:auto;min-height:0;border-radius:18px;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 30px 80px rgba(0,0,0,.6)}
+  body.wide .wrap{height:auto;min-height:640px;overflow:visible}
+  body.wide #demo{width:min(960px,100%)}
+  body.wide .demo{width:auto;max-width:none}
+  body.wide .demo .set{display:inline-flex;margin-right:18px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="device" id="device">
+  <div class="wrap" id="wrap">
+    <header class="top"><span class="brand">Dryer Link</span><button class="help" id="help" type="button" aria-haspopup="dialog">Help</button></header>
+    <div class="cols">
+      <div class="col a">
+        <div class="stage" id="stage"></div>
+        <div class="pad">
+          <section id="now" aria-label="Your dryer"></section>
+          <p class="vh" id="say" role="status"></p>
+          <section id="facts"></section>
+          <section id="ctl"></section>
+        </div>
+      </div>
+      <div class="col b pad">
+        <section id="upd"></section>
+        <section id="mod"></section>
+        <section id="own"></section>
+        <p id="foot"></p>
+      </div>
+    </div>
+  </div>
+  <div class="banner" id="banner" role="alert" hidden></div>
+  <div class="sheet" id="sheet" hidden><div role="dialog" aria-modal="true" aria-labelledby="sheetTitle" id="sheetBody"></div></div>
+</div>
+<aside id="demo" aria-label="Preview controls"></aside>
+<script>
+"use strict";
+/* Dryer Link status page: what the module serves at / on the home network once it is set up.
+   It listens to the module the way ESPHome's own page does (the event stream at /events, see liveApi()), so it shows
+   whatever this dryer was found to have and nothing it lacks. Three things come from Dryer Link's own firmware:
+   /dl/status, /dl/password and /dl/report. With no module behind it (opened as a file, or ?demo) it runs against a
+   pretend dryer so the screens can be reviewed. */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LIVE = false;                       /* the firmware build changes this to true when it embeds the page */
+const DEMO = !LIVE || /[?&]demo/.test(location.search);
+const QUIET_MS = 25000;                   /* the module sends something at least every 10 s; this long without is a lost connection */
+
+/* ---------- pictures ---------- */
+/* Renders of the real board, in the pictures folder beside this file. The firmware build writes them into the next
+   line, because the module serves this page as one file. Opened as a plain file, the page loads them from the folder. */
+const IMG = {/*PICTURES*/};
+const SHOT = {
+  both:  {img: 'ledYG', alt: 'The lights inside Dryer Link. The yellow and green ones are lit.'},
+  green: {img: 'ledG',  alt: 'The lights inside Dryer Link. Only the green one is lit.'}
+};
+const co = (l, t, text, dot) => `<div class="co" style="left:${l}%;top:${t}%"><i ${dot ? `style="background:var(--${dot})"` : 'class="off"'}></i><span>${text}</span></div>`;
+const ln = (l, t, h) => `<div class="ln" aria-hidden="true" style="left:${l}%;top:${t}%;height:${h}%"></div>`;
+const CO = {
+  both:  ln(38.3, 33.6, 24.5) + co(6.2, 23.1, 'Yellow: dryer answering', 'yellow') + ln(61.5, 46.2, 13.3) + co(52.3, 35.7, 'Green: on your Wi-Fi', 'green'),
+  green: ln(38.3, 33.6, 24.5) + co(6.2, 23.1, 'Yellow is off: no answer', '') + ln(61.5, 46.2, 13.3) + co(52.3, 35.7, 'Green: on your Wi-Fi', 'green')
+};
+const ic = {
+  go:   '<svg aria-hidden="true" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="#8C919B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1.5L7 7l-5.5 5.5"/></svg>',
+  bang: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#FF8A75" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="7.2"/><path d="M9 5.2v4.4M9 12.6v.2"/></svg>',
+  copy: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#B6B9C0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="9.5" height="9.5" rx="2"/><path d="M12 6V4.5a2 2 0 0 0-2-2H4.5a2 2 0 0 0-2 2V10a2 2 0 0 0 2 2H6"/></svg>'
+};
+const strength = (r) => r > -55 ? 4 : r > -67 ? 3 : r > -75 ? 2 : 1;
+const bars = (r) => { const n = strength(r); return `<svg aria-hidden="true" width="20" height="16" viewBox="0 0 20 16" fill="#F3F1EC">${[[0, 11, 5], [5.5, 7.5, 8.5], [11, 4, 12], [16.5, 0, 16]].map((b, i) => `<rect x="${b[0]}" y="${b[1]}" width="3.5" height="${b[2]}" rx="1"${i < n ? '' : ' fill-opacity=".25"'}/>`).join('')}</svg>`; };
+const dur = (min) => { min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return h ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`; };
+const since = (sec) => { sec = Math.max(0, Math.round(sec)); const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d} day${d > 1 ? 's' : ''}${h ? ` ${h} h` : ''}` : h ? `${h} h${m ? ` ${m} min` : ''}` : m ? `${m} min` : 'under a minute'; };
+
+/* ---------- what the page knows ---------- */
+/* ents: every entity the module has sent, by "kind/Name", as ESPHome's web API names them.
+   conn: wait (nothing yet) | live | lost | restart (gone because it was asked to restart or to update). */
+const S = {ents: {}, cfg: {}, conn: 'wait', seen: 0, own: undefined, busy: {}, logs: [], sheet: '', said: ''};
+const E = (kind, name) => S.ents[kind + '/' + name];
+const text = (name) => { const e = E('text_sensor', name); return e && e.state && e.state !== 'NA' ? String(e.state) : ''; };
+const num = (name) => { const e = E('sensor', name); return e && typeof e.value === 'number' && isFinite(e.value) ? e.value : null; };
+const flag = (name) => { const e = E('binary_sensor', name); return e ? !!e.value : null; };
+const extended = () => E('switch', 'Extended Tumble') || E('switch', 'Extended Tumble Option');
+const update = () => E('update', 'Firmware');
+const version = () => { const u = update(); return (u && u.current_version) || ((S.cfg.comment || '').match(/Dryer Link (\S+)/) || [])[1] || ''; };
+const host = () => DEMO ? 'dryer-link-3fa2c4.local' : S.own && S.own.name ? S.own.name + '.local' : location.hostname;
+
+/* ---------- the module ---------- */
+/* handlers: state(entity), ping(config), log(line), open(), lost() */
+function liveApi(h) {
+  const post = (kind, name, action) => fetch(`/${kind}/${encodeURIComponent(name)}/${action}`, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}}).then((r) => { if (!r.ok) throw new Error(r.status); });
+  const get = (u) => fetch(u, {cache: 'no-store'});
+  return {
+    start() {                                                      // ESPHome's event stream; the browser reconnects by itself
+      const es = new EventSource('/events');
+      es.addEventListener('open', () => h.open());
+      es.addEventListener('ping', (e) => h.ping(e.data ? JSON.parse(e.data) : {}));
+      es.addEventListener('state', (e) => h.state(JSON.parse(e.data)));
+      es.addEventListener('log', (e) => h.log(e.data));
+      es.addEventListener('error', () => h.lost());
+    },
+    press: (name) => post('button', name, 'press'),                // Stop, Restart
+    turn: (name, on) => post('switch', name, on ? 'turn_on' : 'turn_off'),
+    install: () => post('update', 'Firmware', 'install'),
+    own: () => get('/dl/status').then((r) => r.ok ? r.json() : null).catch(() => null),   // {name, secured, login, auto_update, ...}
+    /* the module changes its password only for a request that carries this header, which another website's page cannot send */
+    password: (pw) => fetch('/dl/password?new=' + encodeURIComponent(pw), {cache: 'no-store', headers: {'X-Dryer-Link': '1'}}).then((r) => { if (!r.ok) throw new Error(r.status); }),
+    report: () => get('/dl/report').then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); })
+  };
+}
+function simApi(h) {
+  const o = {scenario: 'running', update: true};
+  let own = {name: 'dryer-link-3fa2c4', secured: false, login: false, auto_update: true}, fw = '0.2.0', up = 13260, gone = 0, ents = [], tick = 0;
+  const ent = (kind, name, v, more) => Object.assign({id: kind + '/' + name, domain: kind, name, entity_category: 0, icon: ''}, v, more);
+  const sensor = (name, value, uom, cat) => ent('sensor', name, {value, state: value + (uom ? ' ' + uom : '')}, {uom, entity_category: cat || 0});
+  const txt = (name, value, cat) => ent('text_sensor', name, {value, state: value}, {entity_category: cat || 0});
+  const bin = (name, value, cat) => ent('binary_sensor', name, {value, state: value ? 'ON' : 'OFF'}, {entity_category: cat || 0});
+  const find = (id) => ents.find((e) => e.id === id);
+  const set = (id, value, state) => { const e = find(id); if (!e) return; e.value = value; e.state = state != null ? state : e.domain === 'sensor' ? value + (e.uom ? ' ' + e.uom : '') : typeof value === 'boolean' ? (value ? 'ON' : 'OFF') : value; if (!gone) h.state({id: e.id, value: e.value, state: e.state}); };
+  const upd = () => ent('update', 'Firmware', {value: o.update ? '0.2.1' : fw, state: o.update ? 'UPDATE AVAILABLE' : 'NO UPDATE'}, {current_version: fw, title: 'Dryer Link', summary: 'Dryer Link 0.2.1', release_url: 'https://github.com/jdbressler/dryer-link/releases'});
+  const config = () => ({title: 'Dryer Link 3fa2c4', comment: `Dryer Link ${fw} on OnionStraws Rev 2.2 mod1`, ota: false, log: true, lang: 'en', uptime: up});
+  function build() {
+    const k = o.scenario, newer = k === 'newer';
+    const st = {running: 'Running', newer: 'Running', done: 'End of Cycle', idle: 'Idle', paused: 'Paused', delay: 'Delay Run', silent: 'Running'}[k];
+    const run = st === 'Running';
+    ents = [
+      bin('Bus Connected', k !== 'silent', 2), bin('Door', k === 'paused'), bin('Cycle Complete', k === 'done'),
+      sensor('Remaining Time', run ? 34 : k === 'paused' ? 21 : k === 'delay' ? 55 : 0, 'min'), sensor('Delay Remaining', k === 'delay' ? 45 : 0, 'min'),
+      sensor('WiFi Signal', -58, 'dBm', 2), sensor('Uptime', up, 's', 2), sensor('Module Temperature', 41.3, '°C', 2), sensor('Free Memory', 187452, 'B', 2),
+      sensor('Loop Time', 23, 'ms', 2), sensor('Bus Checksum Errors', 2, '', 2), sensor('Bus Requests Unanswered', k === 'silent' ? 41 : 0, '', 2),
+      ent('switch', newer ? 'Extended Tumble Option' : 'Extended Tumble', {value: false, state: 'OFF'}), ent('button', 'Restart', {}, {entity_category: 2}), ent('button', 'Stop', {}),
+      txt('State', st), txt('Phase', run ? 'Drying' : 'Not Running'), txt('Cycle', newer ? 'Towels' : 'Cottons'), txt('Cycle Type', 'Sensor Dry'),
+      txt('Model', newer ? 'PTD60GBSRWS' : 'GTD65GBSJ3WS', 2), txt('Serial Number', 'AB123456C', 2), txt('Bus Address', newer ? '0xC0' : '0x2B', 2), txt('IP Address', '192.168.1.57', 2),
+      txt('Last Restart Reason', 'power-on event', 2), upd()
+    ];
+    if (newer) ents.push(txt('Dryness Level', 'More Dry'), txt('Heat Level', 'Medium'), sensor('Cycles Run', 412, ''), bin('Damp Alert', false), bin('Blocked Vent', true));
+  }
+  const hello = () => { h.open(); h.ping(config()); ents.forEach((e) => h.state(JSON.parse(JSON.stringify(e)))); };
+  const away = (ms, back) => { gone = 1; h.lost(); setTimeout(() => { gone = 0; if (back) back(); hello(); }, ms); };
+  const later = (v, ms) => new Promise((r) => setTimeout(() => r(v), ms || 200));
+  const line = (lvl, tag, msg) => { if (!gone) h.log(`\u001b[0;32m[${lvl}][${tag}]: ${msg}\u001b[0m`); };
+  setInterval(() => {                                               /* a minute of dryer time passes every four seconds */
+    tick++; up++;
+    if (gone) return;
+    if (tick % 10 === 0) h.ping({uptime: up});
+    if (tick % 15 === 0) { set('sensor/Uptime', up); set('sensor/WiFi Signal', -58 + (tick / 15) % 3 - 1); }
+    if (tick % 4 === 0 && find('text_sensor/State').value === 'Running' && o.scenario !== 'silent') {
+      const left = find('sensor/Remaining Time').value - 1;
+      if (left <= 0) { set('sensor/Remaining Time', 0); set('text_sensor/Phase', 'Not Running'); set('text_sensor/State', 'End of Cycle'); set('binary_sensor/Cycle Complete', true); line('I', 'gea', 'cycle finished'); }
+      else { set('sensor/Remaining Time', left); if (left === 5) set('text_sensor/Phase', 'Cool Down'); }
+    }
+    if (tick % 4 === 0 && find('text_sensor/State').value === 'Delay Run') { const d = find('sensor/Delay Remaining').value - 1; if (d > 0) set('sensor/Delay Remaining', d); else { set('sensor/Delay Remaining', 0); set('text_sensor/State', 'Running'); set('text_sensor/Phase', 'Drying'); } }
+  }, 1000);
+  return {
+    opts: o,
+    start() { build(); setTimeout(hello, 500); },
+    load(k) { o.scenario = k; build(); hello(); },
+    setUpdate(v) { o.update = v; const i = ents.findIndex((e) => e.domain === 'update'); ents[i] = upd(); if (!gone) h.state(JSON.parse(JSON.stringify(ents[i]))); },
+    drop() { away(7000); },
+    press: (name) => later(0, name === 'Stop' ? 900 : 250).then(() => {
+      if (name === 'Stop') { set('text_sensor/State', 'Idle'); set('text_sensor/Phase', 'Not Running'); set('sensor/Remaining Time', 0); set('sensor/Delay Remaining', 0); line('I', 'button', "'Stop' pressed"); }
+      if (name === 'Restart') away(4000, () => { up = 0; build(); });
+    }),
+    turn: (name, on) => later(0, 500).then(() => set('switch/' + name, on)),
+    install: () => later().then(() => { const u = find('update/Firmware'); u.state = 'INSTALLING'; h.state({id: u.id, value: u.value, state: u.state}); line('I', 'dryer_link', 'Installing firmware 0.2.1 (try 1)');
+      setTimeout(() => away(4500, () => { fw = '0.2.1'; o.update = false; up = 0; build(); if (window.drawDemo) window.drawDemo(); }), 3000); }),
+    own: () => later(Object.assign({}, own)),
+    password: (pw) => later().then(() => { own = Object.assign({}, own, {secured: !!pw, login: !!pw}); }),
+    report: () => later(`Dryer Link report\nmodule dryer-link-3fa2c4, firmware ${fw}\nlanguage classic, address 0x2B\nappliance type: Clothes Dryer\nmodel: GTD65GBSJ3WS\nlearned: yes, quick check\n0x2000=02 0x2001=80 0x2002=00 0x2007=0022 0x200A=80 ...`)
+  };
+}
+
+/* ---------- what the dryer is doing, in words ---------- */
+function dryer() {
+  const answering = flag('Bus Connected') !== false;
+  const st = text('State'), ph = text('Phase'), left = num('Remaining Time'), delay = num('Delay Remaining'), door = flag('Door');
+  const done = flag('Cycle Complete') === true || st === 'End of Cycle';
+  const kind = !answering ? 'silent' : done ? 'done' : st === 'Running' ? 'running' : st === 'Paused' ? 'paused' : /^Delay/.test(st) ? 'delay' : st === 'Idle' || st === 'Standby' ? 'idle' : st ? 'other' : 'unknown';
+  const bits = [ph && ph !== 'Not Running' ? ph : '', text('Cycle') && text('Cycle') !== 'Not Selected' ? text('Cycle') : ''].filter(Boolean).join(' · ');
+  let big, word = true, lead;
+  if (kind === 'silent') { big = 'No answer from the dryer'; lead = 'Dryer Link is on your Wi-Fi, but the dryer isn\'t answering it. Check that the cable is clicked in at both ends.'; }
+  else if (kind === 'running') { if (left > 0) { big = `${dur(left)} <span>left</span>`; word = false; } else big = 'Running'; lead = bits; }
+  else if (kind === 'paused') { big = 'Paused'; lead = (door ? 'The door is open. Close it and press Start on the dryer to carry on.' : 'Press Start on the dryer to carry on.') + (left > 0 ? ` ${dur(left)} left.` : ''); }
+  else if (kind === 'delay') { if (delay > 0) { big = `Starts in ${dur(delay)}`; } else big = st === 'Delay Pause' ? 'Delayed start, paused' : 'Waiting to start'; lead = ['Delayed start', text('Cycle')].filter(Boolean).join(' · '); }
+  else if (kind === 'done') { big = 'Done'; lead = 'The cycle has finished.' + (ph === 'Extended Tumble' ? ' Still tumbling without heat, so clothes crease less.' : ''); }
+  else if (kind === 'idle') { big = 'Not running'; lead = 'The dryer is idle.'; }
+  else if (kind === 'other') { big = esc(st); lead = bits; }
+  else { big = 'Connected'; lead = 'This dryer doesn\'t report what it is doing.'; }
+  return {kind, big, word, lead, answering, canStop: answering && ['running', 'paused', 'delay'].includes(kind) && !!E('button', 'Stop')};
+}
+
+/* ---------- drawing ---------- */
+/* Each part of the page is rebuilt only when what it shows has changed, so nothing flickers once a minute and a
+   button that has the keyboard keeps it. */
+function put(id, html) {
+  const el = $(id); if (el._h === html) return false;
+  const a = document.activeElement, f = el.contains(a) && a.dataset ? a.dataset.f : '';
+  el._h = html; el.innerHTML = html;
+  if (f) { const n = el.querySelector(`[data-f="${f}"]`); if (n) n.focus({preventScroll: true}); }
+  return true;
+}
+function paint() {
+  const d = dryer(), live = S.conn === 'live', wait = S.conn === 'wait';
+  /* the picture */
+  const shot = d.answering ? 'both' : 'green', st = $('#stage');
+  if (st.dataset.key !== shot + live) { st.dataset.key = shot + live; const s = SHOT[shot];
+    st.innerHTML = `<img src="${IMG[s.img] || 'pictures/' + s.img + '.webp'}" alt="${esc(s.alt)}" style="width:147.7%;left:-11%;top:-14%">${live ? CO[shot] : ''}`; st.classList.toggle('dim', !live); }
+  /* the dryer */
+  const tag = live ? '<span class="tag"><span class="dotl" aria-hidden="true"></span>LIVE</span>' : wait ? '' : '<span class="tag off">NOT LIVE</span>';
+  if (wait) put('#now', `<div class="hd"><p class="over">Your dryer</p></div><h1 class="big word">Dryer Link</h1><div class="status" role="status"><span class="dotl" aria-hidden="true"></span><span>Connecting</span></div>`);
+  else {
+    const stopping = S.busy.stop && d.canStop;
+    const trouble = [];
+    if (flag('Blocked Vent')) trouble.push('The dryer reports a blocked vent. Clothes take longer to dry until the vent is cleared.');
+    if (S.busy.stopFailed && d.canStop) trouble.push('The dryer didn\'t confirm the stop. Try again, or press the button on the dryer.');
+    put('#now', `<div class="hd"><p class="over">Your dryer</p>${tag}</div>
+      <h1 class="big${d.word ? ' word' : ''}">${d.big}</h1>
+      ${d.lead ? `<p class="lead">${esc(d.lead)}</p>` : ''}
+      ${flag('Damp Alert') ? `<div class="note"><i style="background:var(--ink)" aria-hidden="true"></i><p>Damp alert: clothes are damp-dry now, if you want any out for ironing.</p></div>` : ''}
+      ${trouble.map((t) => `<div class="alert" role="alert">${ic.bang}<p>${t}</p></div>`).join('')}
+      ${stopping ? `<div class="status" role="status"><span class="dotl" aria-hidden="true"></span><span>Stopping</span></div>` : ''}
+      ${S.conn === 'restart' ? `<div class="status" role="status"><span class="dotl" aria-hidden="true"></span><span>Dryer Link is restarting. This page picks up again by itself.</span></div>` : ''}`);
+    const say = d.kind === 'running' ? 'Running' : $('#now h1').textContent;       /* read out a change of state, not every passing minute */
+    if (say !== S.said) { S.said = say; $('#say').textContent = 'Your dryer: ' + $('#now h1').textContent + '.'; }
+  }
+  /* its settings */
+  const rows = [];
+  const row = (k, v) => { if (v) rows.push(`<div class="row"><dt>${k}</dt><dd>${v}</dd></div>`); };
+  if (!wait) {
+    if (!['running', 'delay', 'other'].includes(d.kind)) row('Cycle', esc(text('Cycle') === 'Not Selected' ? '' : text('Cycle')));
+    row('Setting', esc(text('Cycle Type'))); row('Dryness', esc(text('Dryness Level'))); row('Heat', esc(text('Heat Level')));
+    if (flag('Door') !== null) rows.push(`<div class="row"><dt>Door</dt><dd><span class="pill${flag('Door') ? ' on' : ''}">${flag('Door') ? 'Open' : 'Closed'}</span></dd></div>`);
+  }
+  put('#facts', rows.length ? `<dl class="card${d.answering ? '' : ' stale'}">${rows.join('')}</dl>${d.answering ? '' : '<p class="fine" style="margin-top:8px">Last known, from before the dryer went quiet.</p>'}` : '');
+  /* what you can do */
+  const et = extended(), ctl = [];
+  const usable = d.answering && live;                                /* a dryer that is not answering cannot be told anything */
+  if (et && !wait) { const want = S.busy.et ? S.busy.et.on : !!et.value;
+    ctl.push(`<div class="opt"><div><b>Extended Tumble</b><span>No-heat tumbling after the cycle, so clothes crease less.</span></div>
+      <div class="sw${S.busy.et ? ' busy' : ''}" role="group" aria-label="Extended Tumble"><button type="button" data-act="etoff" data-f="etoff" aria-pressed="${!want}"${usable ? '' : ' disabled'}>Off</button><button type="button" data-act="eton" data-f="eton" aria-pressed="${want}"${usable ? '' : ' disabled'}>On</button></div></div>`); }
+  if (d.canStop && !wait) ctl.push(`<div class="pair${ctl.length ? ' rule' : ''}" style="padding-top:12px"><button class="btn sec" type="button" data-act="stop" data-f="stop" aria-haspopup="dialog"${S.busy.stop || !usable ? ' disabled' : ''}>Stop the dryer</button></div>`);
+  put('#ctl', ctl.length ? `<div class="blk"><p class="over">Controls</p><section class="card${usable ? '' : ' stale'}">${ctl.join('')}</section>
+    <p class="fine" style="margin-top:8px">Dryer Link can stop a cycle. It cannot start one.</p></div>` : '');
+  /* a newer version */
+  const u = update(), v = version();
+  let upd = '';
+  if (u && u.state === 'INSTALLING') upd = `<div class="blk"><p class="over">Software</p><div class="status" role="status" style="margin-top:12px"><span class="dotl" aria-hidden="true"></span><span>Installing ${esc(u.value)}</span></div><p class="fine" style="margin-top:8px">Dryer Link restarts when it is done. The dryer is not affected, and this page picks up again by itself.</p></div>`;
+  else if (u && u.state === 'UPDATE AVAILABLE') upd = `<div class="blk"><p class="over">Software</p><section class="card"><div class="live"><div class="hd"><h2>A newer version is ready</h2><span class="tag">${esc(v)} → ${esc(u.value)}</span></div>
+      <p class="txt14">${S.own && S.own.auto_update ? 'It installs by itself once the dryer is not running. Or install it now:' : 'Install it when it suits you:'} Dryer Link restarts, and the dryer carries on.</p></div>
+      <div class="pair"><button class="btn sec" type="button" data-act="install" data-f="install"${S.busy.install || !live ? ' disabled' : ''}>Install now</button>${u.release_url ? `<a class="btn sec" href="${esc(u.release_url)}" target="_blank" rel="noopener" data-f="news">What's new</a>` : ''}</div></section></div>`;
+  put('#upd', upd);
+  /* the module */
+  const rssi = num('WiFi Signal'), upS = num('Uptime'), mrows = [];
+  mrows.push(`<div class="row"><dt>Dryer</dt><dd>${d.answering ? '<i style="background:var(--yellow)" aria-hidden="true"></i>Answering' : '<i style="border:1.5px solid var(--bad)" aria-hidden="true"></i>Not answering'}</dd></div>`);
+  if (rssi !== null) mrows.push(`<div class="row"><dt>Wi-Fi</dt><dd>${bars(rssi)}${['', 'Weak', 'Fair', 'Good', 'Strong'][strength(rssi)]}</dd></div>`);
+  if (upS !== null) mrows.push(`<div class="row"><dt>Running for</dt><dd>${since(upS)}</dd></div>`);
+  if (v) mrows.push(`<div class="row"><dt>Software</dt><dd>${esc(v)}${u && u.state === 'NO UPDATE' ? '<span style="color:var(--ink2);font-weight:400">up to date</span>' : ''}</dd></div>`);
+  put('#mod', wait ? '' : `<div class="blk"><p class="over">The module</p><dl class="card${live ? '' : ' stale'}">${mrows.join('')}</dl>
+    <button class="btn txt" type="button" data-act="details" data-f="details" aria-haspopup="dialog" style="margin-top:4px">All readings</button></div>`);
+  /* the owner's password */
+  const o = S.own;
+  put('#own', !o || wait ? '' : `<div class="opt box"><div><b>Dryer Link password</b><span>${o.secured ? (o.login ? 'Set. This page asks for it.' : 'Set, for the setup network. This build\'s page does not ask for it.') : 'None. Anyone on your Wi-Fi can open this page.'}</span></div><button type="button" data-act="own" data-f="own" aria-haspopup="dialog">${o.secured ? 'Change' : 'Add one'}</button></div>`);
+  put('#foot', wait ? '' : esc([host(), text('IP Address')].filter(Boolean).join(' · ')));
+  /* trouble with the connection itself */
+  const b = $('#banner');
+  if (S.conn === 'lost') { b.textContent = 'Lost the connection to Dryer Link. This page keeps trying. If it stays like this, check that the module\'s green light is on.'; b.hidden = false; } else b.hidden = true;
+  if (S.sheet === 'details') details(true);
+}
+let queued = 0;
+const repaint = () => { if (!queued) { queued = 1; requestAnimationFrame(() => { queued = 0; paint(); }); } };
+
+/* ---------- what arrives from the module ---------- */
+const H = {
+  open() { S.seen = Date.now(); },
+  ping(c) { S.seen = Date.now(); if (c.title !== undefined) { S.cfg = c; if (S.conn !== 'live') { S.conn = 'live'; S.busy = {}; api.own().then((o) => { S.own = o; repaint(); }); } } else if (S.conn === 'lost') S.conn = 'live'; repaint(); },
+  state(e) {
+    S.seen = Date.now(); if (S.conn === 'lost') S.conn = 'live';
+    S.ents[e.id] = Object.assign(S.ents[e.id] || {}, e);
+    if (e.id.indexOf('switch/') === 0 && S.busy.et) delete S.busy.et;
+    if (e.id === 'text_sensor/State') { delete S.busy.stop; delete S.busy.stopFailed; }
+    repaint();
+  },
+  log(l) { S.seen = Date.now(); S.logs.push(String(l).replace(/\u001b\[[0-9;]*m/g, '')); if (S.logs.length > 200) S.logs.shift(); const p = $('#logbox'); if (p) { p.textContent = S.logs.join('\n'); p.scrollTop = p.scrollHeight; } },
+  lost() { if (S.conn === 'live' || S.conn === 'wait') { S.conn = S.busy.restart && Date.now() - S.busy.restart < 180000 ? 'restart' : S.conn === 'wait' ? 'wait' : 'lost'; repaint(); } }
+};
+const api = DEMO ? simApi(H) : liveApi(H);
+setInterval(() => {
+  if (S.conn === 'live' && Date.now() - S.seen > QUIET_MS) H.lost();
+  if (S.busy.stop && Date.now() - S.busy.stop > 12000) { delete S.busy.stop; S.busy.stopFailed = 1; repaint(); }
+  if (S.busy.et && Date.now() - S.busy.et.t > 8000) { delete S.busy.et; repaint(); }
+}, 1000);
+
+/* ---------- sheets ---------- */
+let lastFocus = null;
+function sheet(html, focus, kind) {
+  const s = $('#sheet');
+  if (!html) { S.sheet = ''; if (!s.hidden) { s.hidden = true; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); } return; }
+  if (s.hidden) lastFocus = document.activeElement;
+  S.sheet = kind || ''; $('#sheetBody').innerHTML = html; s.hidden = false; const f = $(focus || '#sheetBody button'); if (f) f.focus();
+}
+const shead = (title) => `<div class="grab" aria-hidden="true"></div><div class="shd"><h1 id="sheetTitle">${title}</h1><button type="button" data-act="close">Close</button></div>`;
+$('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') sheet(); });
+function stopSheet() {
+  sheet(`${shead('Stop the dryer?')}
+    <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">The cycle ends now.</p>
+    <p class="txt14" style="margin-top:10px">To run it again, press Start on the dryer. Dryer Link cannot start a cycle.</p>
+    <div class="stack" style="margin-top:22px"><button class="btn pri" type="button" data-act="stopgo">Stop the dryer</button><button class="btn txt" type="button" data-act="close">Keep it running</button></div>`, '[data-act=stopgo]');
+}
+function restartSheet() {
+  sheet(`${shead('Restart Dryer Link?')}
+    <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">It is back in about half a minute.</p>
+    <p class="txt14" style="margin-top:10px">The dryer is not affected. Wi-Fi details, what Dryer Link learned about your dryer, and your password all stay.</p>
+    <div class="stack" style="margin-top:22px"><button class="btn pri" type="button" data-act="restartgo">Restart</button><button class="btn txt" type="button" data-act="close">Cancel</button></div>`, '[data-act=restartgo]');
+}
+function ownSheet(err, typed) {
+  const has = !!(S.own && S.own.secured);
+  sheet(`${shead(has ? 'Your password' : 'Add a password')}
+    <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">Optional. Most homes don't need one.</p>
+    <p class="txt14" style="margin-top:10px">Without one, anyone on your Wi-Fi can open this page and use it. With one, this page asks for it, and so does Dryer Link's setup network if it ever opens again.</p>
+    <label for="ownpw">${has ? 'New password' : 'Password'}</label>
+    <div class="field${err ? ' err' : ''}"><input id="ownpw" type="text" value="${esc(typed || '')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="${err ? 'ownerr' : 'ownhelp'}"${err ? ' aria-invalid="true"' : ''}></div>
+    ${err ? `<div class="alert" id="ownerr" role="alert">${ic.bang}<p>${err}</p></div>` : `<p class="fine" id="ownhelp" style="margin-top:8px">At least 8 characters, no spaces. The user name is admin.</p>`}
+    <div class="stack" style="margin-top:18px"><button class="btn pri" type="button" data-act="ownsave">Save password</button>${has ? `<button class="btn txt" type="button" data-act="ownnone">Remove the password</button>` : ''}</div>
+    <p class="fine" style="margin-top:14px">Your browser will ask for it straight away. Forgot it one day? Unplug the module and plug it back in five times in a row, a few seconds apart. That clears everything, and you set it up again.</p>`, '#ownpw');
+}
+/* every reading the module has, in plain words where the page knows it and under the module's own name where not */
+const KNOWN = {
+  'text_sensor/Model': ['d', 'Model'], 'text_sensor/Serial Number': ['d', 'Serial number'], 'sensor/Cycles Run': ['d', 'Cycles run'],
+  'text_sensor/Bus Address': ['c', 'Address on the dryer\'s cable'], 'sensor/Bus Checksum Errors': ['c', 'Damaged messages since the restart'], 'sensor/Bus Requests Unanswered': ['c', 'Questions the dryer left unanswered'],
+  'sensor/WiFi Signal': ['m', 'Wi-Fi signal'], 'text_sensor/IP Address': ['m', 'Address on your network'], 'sensor/Module Temperature': ['m', 'Chip temperature'], 'sensor/Free Memory': ['m', 'Free memory'],
+  'sensor/Loop Time': ['m', 'Longest pause in its work'], 'text_sensor/Last Restart Reason': ['m', 'Why it last restarted'], 'sensor/Uptime': ['m', 'Running for']
+};
+const SHOWN = ['text_sensor/State', 'text_sensor/Phase', 'text_sensor/Cycle', 'text_sensor/Cycle Type', 'text_sensor/Dryness Level', 'text_sensor/Heat Level', 'sensor/Remaining Time', 'sensor/Delay Remaining',
+  'binary_sensor/Door', 'binary_sensor/Cycle Complete', 'binary_sensor/Bus Connected', 'binary_sensor/Damp Alert', 'binary_sensor/Blocked Vent'];
+function details(again) {
+  const g = {d: [], c: [], m: [], x: []};
+  const show = (e) => e.id === 'sensor/Uptime' ? since(e.value) : e.id === 'sensor/Free Memory' && typeof e.value === 'number' ? Math.round(e.value / 1024) + ' kB' : e.state;
+  Object.keys(S.ents).sort().forEach((id) => { const e = S.ents[id], k = KNOWN[id];
+    if (k) g[k[0]].push([k[1], show(e)]); else if (!SHOWN.includes(id) && !/^(button|switch|update)\//.test(id) && e.state != null) g.x.push([e.name || id, e.state]); });
+  const part = (title, rows) => rows.length ? `<p class="grp">${title}</p>${rows.map((r) => `<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd></div>`).join('')}` : '';
+  const html = `<dl class="info" style="margin-top:14px">${part('The dryer', g.d)}${part('The cable to the dryer', g.c)}${part('The module', g.m)}${part('Other readings from this dryer', g.x)}</dl>
+    <p class="fine" style="margin-top:18px">A damaged message now and then is normal: the cable is shared with the dryer's own traffic.</p>`;
+  if (again) { const b = $('#detailbody'); if (b && b._h !== html) { b._h = html; b.innerHTML = html; } return; }
+  sheet(`${shead('All readings')}<div id="detailbody">${html}</div>`, null, 'details');
+}
+function logSheet() {
+  sheet(`${shead('Log')}
+    <p class="txt14" style="margin-top:6px">What Dryer Link has noted since you opened this page. New lines appear as they happen.</p>
+    <pre class="rep log" id="logbox" tabindex="0" aria-label="Log lines">${esc(S.logs.join('\n')) || 'Nothing yet.'}</pre>
+    <div class="stack" style="margin-top:14px"><button class="btn sec" type="button" data-act="copylog">Copy the log</button></div>`, null, 'log');
+}
+function help() {
+  const item = (a, title, sub, icon) => `<button type="button" data-act="${a}"><span><b>${title}</b><span>${sub}</span></span>${icon || ic.go}</button>`;
+  sheet(`${shead('Help')}
+    <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">Nothing here can start your dryer.</p>
+    <div class="acts">${item('copy', 'Copy the report', 'Then paste it into a message to whoever supplied your Dryer Link.', ic.copy)}
+      ${item('log', 'Show the log', 'What the module is noting, as it happens.')}
+      ${E('button', 'Restart') ? item('restart', 'Restart Dryer Link', 'Back in about half a minute. The dryer is not affected.') : ''}</div>
+    <pre class="rep" id="rep" hidden style="user-select:all"></pre>
+    <p class="txt14" style="margin-top:18px"><b>New Wi-Fi, or starting over?</b> Unplug the module's cable and plug it back in five times in a row, a few seconds apart. It forgets everything and opens its setup network again.</p>
+    <dl class="info"><div><dt>Module</dt><dd>${esc(host())}</dd></div><div><dt>Software</dt><dd>${esc(version() || 'not known yet')}</dd></div><div><dt>Dryer</dt><dd>${esc(text('Model') || 'not known yet')}</dd></div></dl>`);
+}
+
+/* ---------- what the buttons do ---------- */
+async function copy(t, btn, done) {
+  const label = $('b', btn) || btn;
+  try { await navigator.clipboard.writeText(t); label.textContent = done || 'Copied'; return true; } catch (x) { return false; }
+}
+async function act(a, t) {
+  if (a === 'close') sheet();
+  else if (a === 'stop') stopSheet();
+  else if (a === 'stopgo') { lastFocus = null; sheet(); S.busy.stop = Date.now(); delete S.busy.stopFailed; repaint(); try { await api.press('Stop'); } catch (x) { delete S.busy.stop; S.busy.stopFailed = 1; repaint(); } }
+  else if (a === 'eton' || a === 'etoff') { const e = extended(), on = a === 'eton'; if (!e || S.busy.et || !!e.value === on) return; S.busy.et = {on, t: Date.now()}; repaint(); try { await api.turn(e.name, on); } catch (x) { delete S.busy.et; repaint(); } }
+  else if (a === 'install') { S.busy.install = 1; S.busy.restart = Date.now(); repaint(); try { await api.install(); } catch (x) { delete S.busy.install; delete S.busy.restart; repaint(); } }
+  else if (a === 'details') details();
+  else if (a === 'log') logSheet();
+  else if (a === 'restart') restartSheet();
+  else if (a === 'restartgo') { lastFocus = null; sheet(); S.busy.restart = Date.now(); try { await api.press('Restart'); } catch (x) { delete S.busy.restart; } repaint(); }
+  else if (a === 'own') ownSheet();
+  else if (a === 'ownsave' || a === 'ownnone') {
+    const pw = a === 'ownnone' ? '' : $('#ownpw').value;
+    const bad = a === 'ownnone' ? '' : pw.length < 8 ? 'Use at least 8 characters.' : pw.length > 63 ? 'Use 63 characters or fewer.' : /^[\x21-\x7e]+$/.test(pw) ? '' : 'Use letters, numbers and symbols only, without spaces.';
+    if (bad) return ownSheet(bad, pw);
+    t.disabled = true;
+    try { await api.password(pw); } catch (x) { return ownSheet('That didn\'t save. Check that this page is still connected and try again.', pw); }
+    S.own = Object.assign({}, S.own, {secured: !!pw, login: !!pw}); lastFocus = null; sheet(); paint(); const b = $('[data-act=own]'); if (b) b.focus();
+    if (!DEMO) setTimeout(() => location.reload(), 700);          /* so the browser asks for the new password, or stops asking */
+  }
+  else if (a === 'copy') { let r; try { r = await api.report(); } catch (x) { r = ''; } const box = $('#rep');
+    if (!r) { box.hidden = false; box.textContent = 'This module\'s software cannot make a report from this page.'; }
+    else if (!(await copy(r, t, 'Report copied'))) { box.hidden = false; box.textContent = r; } }
+  else if (a === 'copylog') { if (!(await copy(S.logs.join('\n'), t, 'Copied'))) { const s = getSelection(), r = document.createRange(); r.selectNodeContents($('#logbox')); s.removeAllRanges(); s.addRange(r); } }
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act],#help'); if (!t || t.closest('#demo')) return;
+  if (t.id === 'help') return help();
+  act(t.dataset.act, t);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('#sheet').hidden) sheet();
+  if (e.key === 'Enter' && e.target.id === 'ownpw') act('ownsave', $('[data-act=ownsave]'));
+});
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'ownpw') { const f = e.target.closest('.field'), a = $('#ownerr'); f.classList.remove('err'); e.target.removeAttribute('aria-invalid'); if (a) a.hidden = true; }
+});
+
+/* ---------- preview controls: only when no module is behind the page ---------- */
+if (DEMO) {
+  document.body.classList.add('demoing');
+  const sc = {running: 'Running', done: 'Finished', idle: 'Not running', paused: 'Paused, door open', delay: 'Delayed start', silent: 'Dryer not answering', newer: 'Newer dryer, vent warning'};
+  window.drawDemo = () => { const wide = document.body.classList.contains('wide');
+    $('#demo').innerHTML = `<div class="demo"><b>Preview only · pretend dryer</b>
+    <div class="set">${Object.keys(sc).map((k) => `<button type="button" data-sc="${k}" aria-pressed="${api.opts.scenario === k}">${sc[k]}</button>`).join('')}</div>
+    <b>A newer version is out</b><div class="set"><button type="button" data-up="1" aria-pressed="${api.opts.update}">Yes</button><button type="button" data-up="0" aria-pressed="${!api.opts.update}">No</button></div>
+    <b>The connection to the module</b><div class="set"><button type="button" data-drop="1">Lose it for a few seconds</button></div>
+    <div class="wideonly"><b>Shown on</b><div class="set"><button type="button" data-view="phone" aria-pressed="${!wide}">A phone</button><button type="button" data-view="wide" aria-pressed="${wide}">A computer</button></div></div>
+    <div>Time runs fast here: a minute of the cycle passes every four seconds. Nothing is behind the buttons.</div></div>`; };
+  $('#demo').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sc) { sheet(); S.ents = {}; S.busy = {}; api.load(b.dataset.sc); }
+    else if (b.dataset.up) api.setUpdate(b.dataset.up === '1');
+    else if (b.dataset.drop) api.drop();
+    else if (b.dataset.view) { document.body.classList.toggle('wide', b.dataset.view === 'wide'); }
+    window.drawDemo(); });
+  window.drawDemo();
+}
+paint(); api.start();
+</script>
+</body>
+</html>

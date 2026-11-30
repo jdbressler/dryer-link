@@ -134,7 +134,7 @@ class DryerLink : public Component, public AsyncWebHandler {
   // ---- page and API (web task; take lock_ themselves) ----
   std::string status_json_();
   std::string report_();
-  void send_page_(AsyncWebServerRequest *request);
+  bool logged_in_(AsyncWebServerRequest *request);
 
   gea::GEAComponent *hub_{nullptr};
   web_server_base::WebServerBase *base_{nullptr};
@@ -143,7 +143,7 @@ class DryerLink : public Component, public AsyncWebHandler {
   update::UpdateEntity *update_{nullptr};
   const char *version_{""};
   bool setup_on_network_{false};   // serve the walkthrough and its API on the home network too (test builds)
-  bool status_page_login_{true};   // ask for the owner's password, if they chose one, on the status page
+  bool status_page_login_{true};   // ask for the owner's password, if they chose one, on the home network
   bool auto_update_{true};
   std::string setup_password_;
   ESPPreferenceObject pass_pref_;

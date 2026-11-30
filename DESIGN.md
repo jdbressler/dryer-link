@@ -1,6 +1,6 @@
 # Dryer Link: design record
 
-Status 2026-11-29: firmware 0.2.0 written (0.1.1 plus the rebuilt walkthrough and the owner's optional password, minus the label passwords). It compiles with ESPHome 2026.10.2 and passes its tests on a computer.
+Status 2026-11-29: firmware 0.2.0 written (0.1.1 plus the rebuilt walkthrough, the module's own status page and the owner's optional password, minus the label passwords). It compiles with ESPHome 2026.10.2 and passes its tests on a computer.
 It has not yet run on a module or against a real dryer. "Dryer Link" is a placeholder name.
 
 ## Decisions (made by the owner)
@@ -10,6 +10,8 @@ It has not yet run on a module or against a real dryer. "Dryer Link" is a placeh
 - Nothing hands-on has to be passed. After the check the door's reading is live, for the owner to try.
 - The walkthrough has four named steps, and joining Wi-Fi is the last tap.
 - Sites may have no Home Assistant: the module also serves a status page. Home Assistant assigns its own key.
+- The status page is Dryer Link's own, in the walkthrough's look, with an Install button for updates and the
+  owner's password setting. ESPHome's stock page is not what an owner sees.
 - Source in a public GitHub repository (`jdbressler/dryer-link`, MIT, (c) Snow Wood Tech); modules update themselves
   from its releases.
 - Secure and easy to use.
@@ -105,16 +107,42 @@ On the hotspot every address returns the walkthrough (that is what makes phones 
 - `GET /dl/report` plain text for support
 - `GET /wifisave?ssid=&psk=` and ESPHome's own `GET /config.json` (network list)
 
-All of that exists only while the hotspot is up. On the home network the release build serves ESPHome's status page
-and nothing of its own. The test build (`setup_on_network: true`) also serves `/setup` and `/dl/...` there.
+On the hotspot all of that is served, and nothing asks for a login: being on that network is the key.
+
+On the home network the module serves, of its own:
+
+- `GET /` the status page (`status.html`). `/?esphome=1` is left to ESPHome, so its stock page stays reachable.
+- `GET /dl/status`, of which the page uses `name`, `secured`, `login` and `auto_update` (the module installs
+  updates by itself: `auto_update: true` and an update entity configured)
+- `GET /dl/password?new=`, only with the header `X-Dryer-Link` (any value), which both pages send
+- `GET /dl/report`
+
+and nothing else of the list above. The test build (`setup_on_network: true`) also serves `/setup` and the rest of
+`/dl/...` there. Everything else the status page needs is ESPHome's own and untouched: the event stream at
+`/events` (every entity and each change, the log), `POST /switch/<name>/turn_on|turn_off`,
+`POST /button/<name>/press` and `POST /update/Firmware/install`. So the page shows the entities this dryer has and
+no others without knowing the feature list: entities hidden at start-up are not sent.
+
+Two rules apply to the module's own addresses on the home network, before anything is served:
+
+1. A request that names another website in its `Origin` header is refused (403). That is a page from elsewhere,
+   open in the owner's browser, reaching for the module. ESPHome applies the same rule to its addresses.
+2. If the owner has chosen a password and the build has `status_page_login`, the request must carry the login
+   (`admin` and that password, HTTP Digest); otherwise the answer is 401, which makes a browser ask for it.
+
+The status page reloads itself after the password is set or removed, so that the browser asks for the new one.
 
 When the module joins Wi-Fi, ESPHome shuts the hotspot at once, and phones close the page when the network goes.
 So everything the owner needs afterwards is on the screen before the tap that joins ("One tap left"). A page that
 is still open treats five failed requests in a row while joining as the normal ending ("You should be connected")
 and says how to confirm it. A failed join brings back the Wi-Fi password screen with the password still in the box.
 
-The page carries its pictures (six WebP renders, about 115 kB) written into it at build time, which makes it
-about 140 kB gzipped. Opened as a plain file it loads them from `pictures/` instead.
+Each page carries the pictures it names (`img: 'name'` in its `SHOT` table), written into it at build time. The
+walkthrough has six WebP renders, about 115 kB, which makes it about 140 kB gzipped; the status page has two and
+is about 58 kB. Opened as a plain file a page loads them from `pictures/` instead.
+
+What the status page cannot show, because the module does not know it: how far through a cycle the dryer is (it
+reports the time left, not the cycle's length), and when a cycle finished (the module has no clock).
 
 The web server runs on its own task. Everything it shares with the main loop sits behind one lock; requests from the
 page only set state, and the main loop does the bus and flash work.
@@ -126,8 +154,9 @@ What is protected, and by what:
 | Surface | Release build | Protection |
 |---------|---------------|------------|
 | Setup hotspot | up until the module is on Wi-Fi, at most 30 minutes after a start | none out of the box; WPA2 once the owner has chosen a password |
-| Walkthrough and `/dl/` API | hotspot only | being within Wi-Fi range during setup; the hotspot's password once there is one |
-| Status page (port 80) | home network | none out of the box; digest login, user `admin`, once the owner has chosen a password |
+| Walkthrough and its `/dl/` commands | hotspot only | being within Wi-Fi range during setup; the hotspot's password once there is one |
+| Status page, `/dl/status`, `/dl/report`, ESPHome's web addresses (port 80) | home network | none out of the box; digest login, user `admin`, once the owner has chosen a password. Another website's page is refused either way |
+| `/dl/password` (port 80) | hotspot and home network | on the home network: the login as above, and the header only the module's own pages send |
 | Home Assistant API (port 6053) | home network | ESPHome: the first client within 30 minutes of a start sets the key; encrypted afterwards |
 | Firmware over the network | not possible to push | the module fetches from one HTTPS address, checks the certificate and the checksum |
 | Serial header J2 | physical access | none; whoever can open the module owns it |
@@ -148,14 +177,17 @@ What is protected, and by what:
   dryer can join it, use the walkthrough, including choosing the password, and listen to the home Wi-Fi password
   as it is typed in. And until the owner chooses a password, anyone on the home network can open the status page
   and use its controls.
-- **It can be changed only on the hotspot.** The walkthrough is not served on the home network, so after setup the
-  owner changes or removes the password by a full reset and a new setup. Not done: a way to change it from the
-  status page or Home Assistant.
+- **Changing it later** is done on the status page, which asks for the current one first if there is one. The
+  address that does it is a plain GET, as on the hotspot, so on the home network it also requires the header
+  `X-Dryer-Link`. A picture or a link on any website can make the owner's browser fetch an address, but cannot add
+  a header; a script from another site can only add one if the module agrees to it in advance, and the module
+  answers no such request. The new password travels in the address of a plain web request over the home Wi-Fi,
+  which is how the Wi-Fi's own password reaches the module on the hotspot too.
 - **No secrets in the firmware.** The configuration's `web_server: auth:` carries a placeholder only to compile the
   login in; it never applies, because the firmware overwrites or clears it before the network is up.
 - **The password is never served** by the status JSON or the report. ESPHome logs the hotspot's password once when
-  the hotspot starts; the log is reachable only through the status page (behind that password) and Home Assistant.
-  In the test build the status page has no login, so there the log is open to the home network.
+  the hotspot starts; the log is reachable only through the module's web addresses (behind that password) and Home
+  Assistant. In the test build those have no login, so there the log is open to the home network.
 - **Updates are not signed.** Trust is the TLS certificate of the update address plus the checksum in the manifest
   fetched from the same address. Whoever controls this repository's GitHub Pages controls every module. Mitigation:
   two-factor sign-in on the GitHub account; publishing needs a deliberate manual run of the workflow; and the

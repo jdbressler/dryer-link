@@ -4,6 +4,8 @@
 //   sim --serve PORT [--speed N] [--dryer NAME] [--test-build]
 //                                   serve the real setup page and the module's API on 127.0.0.1:PORT, so the page can be
 //                                   clicked through (by hand or by tests/host/walk.js) against the firmware's own logic.
+//                                   Once the pretend module is on Wi-Fi, / is the status page; it stays on "Connecting"
+//                                   here, because what feeds it is ESPHome's part (tools/status_preview.py stands in for that).
 //                                   Time runs N times faster than real time (default 1). Pretend dryers: gtd65 (default),
 //                                   new, washer, none. --test-build behaves like dryer-link-test.yaml (walkthrough also
 //                                   on the home network). Extra addresses for the test driver:
@@ -111,6 +113,8 @@ void WiFiComponent::save_wifi_sta(const char *new_ssid, const char *new_password
 
 extern const uint8_t DRYER_LINK_PAGE_GZ[];
 extern const size_t DRYER_LINK_PAGE_GZ_SIZE;
+extern const uint8_t DRYER_LINK_STATUS_GZ[];
+extern const size_t DRYER_LINK_STATUS_GZ_SIZE;
 
 // =====================================================================================================================
 // Wire formats (written independently of the component, from docs/protocol.md)
@@ -648,16 +652,17 @@ struct Module {
     AsyncWebServerRequest req;
     return this->http(path_query, req) ? req.response.body : std::string("<not handled>");
   }
-  // What the status says, whether or not the module would serve it to anyone right now. For the tests' own use.
-  std::string status() {
+  // What the status says, whether or not the module would serve it to anyone right now. For the tests' own use:
+  // asked as someone who knows the owner's password, if there is one.
+  std::string status() { return this->inside("/dl/status"); }
+  std::string report() { return this->inside("/dl/report"); }
+  std::string inside(const char *url) {
     AsyncWebServerRequest req;
-    req.url_ = "/dl/status";
-    dl->handleRequest(&req);
-    return req.response.body;
-  }
-  std::string report() {
-    AsyncWebServerRequest req;
-    req.url_ = "/dl/report";
+    req.url_ = url;
+    if (base->auth_username_ != nullptr && base->auth_password_ != nullptr) {
+      req.login_user_ = base->auth_username_;
+      req.login_pass_ = base->auth_password_;
+    }
     dl->handleRequest(&req);
     return req.response.body;
   }
@@ -800,9 +805,10 @@ static int run_tests() {
     t = until(m, "\"wifi\":{\"state\":\"ok\"", 5000, step);
     expect(t >= 0, "joined");
     // On Wi-Fi the hidden set (two absent features) differs from what start-up applied: one restart, then none.
-    expect(m.get("/") == "<not handled>", "off the hotspot, / belongs to the status page");
+    expect(m.get("/") == std::string((const char *) DRYER_LINK_STATUS_GZ, DRYER_LINK_STATUS_GZ_SIZE), "off the hotspot, / is the status page");
     expect(m.get("/wifisave?ssid=x&psk=12345678") == "<not handled>", "off the hotspot, Wi-Fi details cannot be changed");
-    expect(m.get("/setup") == "<not handled>" && m.get("/dl/status") == "<not handled>", "off the hotspot, the walkthrough and its API are gone");
+    expect(m.get("/setup") == "<not handled>" && m.get("/dl/find") == "<not handled>" && m.get("/dl/learn?mode=quick") == "<not handled>",
+           "off the hotspot, the walkthrough and its commands are gone");
     m.run(8000, step);
     expect(m.boots == 2, "restarted once to apply what was learned", std::to_string(m.boots));
     expect(m.entity(0x204D)->is_internal() && m.entity(0x2050)->is_internal(), "absent features hidden after the restart");
@@ -1238,8 +1244,30 @@ static int run_tests() {
   // ------------------------------------------------------------------------------------------------------------------
   section("N. what is served where");
   {
-    const char *const PATHS[] = {"/", "/setup", "/dl/status", "/dl/report", "/dl/find", "/dl/learn?mode=full", "/dl/check?what=door",
-                                 "/wifisave?ssid=Other&psk=12345678", "/hotspot-detect.html", "/generate_204"};
+    // One request, as a browser would make it. headers: what the browser adds. login: the password typed into the
+    // browser's login box, if any. Code 0 means the module leaves the address to ESPHome.
+    struct Answer {
+      int code;
+      std::string body;
+      std::vector<std::pair<std::string, std::string>> headers;
+    };
+    auto ask = [](Module &mod, const std::string &path, std::map<std::string, std::string> headers = {}, const std::string &login = "") {
+      AsyncWebServerRequest req;
+      req.headers_ = std::move(headers);
+      if (!login.empty()) {
+        req.login_user_ = "admin";
+        req.login_pass_ = login;
+      }
+      const bool taken = mod.http(path, req);
+      return Answer{taken ? req.response.code : 0, req.response.body, req.response.headers};
+    };
+    const std::string walkthrough((const char *) DRYER_LINK_PAGE_GZ, DRYER_LINK_PAGE_GZ_SIZE);
+    const std::string status_page((const char *) DRYER_LINK_STATUS_GZ, DRYER_LINK_STATUS_GZ_SIZE);
+    const std::map<std::string, std::string> PAGE = {{"X-Dryer-Link", "1"}};  // what the module's own pages add
+    auto *wifi = wifi::global_wifi_component;
+    expect(walkthrough != status_page && has(walkthrough, "\x1f\x8b") && has(status_page, "\x1f\x8b"), "two different pages, both gzipped");
+
+    // ---- the setup hotspot: everything is the walkthrough
     fresh();
     World w;
     w.classic.boards.push_back(gtd65());
@@ -1247,30 +1275,122 @@ static int run_tests() {
     m.boot(w);
     until(m, "\"state\":\"found\"", 5000);
     expect_has(m.get("/dl/status"), "\"hotspot\":true");
+    expect(m.get("/") == walkthrough && m.get("/generate_204") == walkthrough && m.get("/hotspot-detect.html") == walkthrough,
+           "hotspot: every address is the walkthrough");
+    expect(ask(m, "/config.json").code == 0, "hotspot: the list of networks is left to ESPHome");
     AsyncWebServerRequest post;
     post.method_ = HTTP_POST;
     expect(!m.http("/dl/learn?mode=full", post), "only GET requests are taken");
     m.get("/wifisave?ssid=Home&psk=12345678");
     m.run(5000);
-    expect(!captive_portal::global_captive_portal->active && wifi::global_wifi_component->connected, "joined, hotspot closed");
-    // Release build: on the home network the module serves nothing of its own. What is left is ESPHome's status page.
-    for (const char *path : PATHS)
-      expect(m.get(path) == "<not handled>", path, m.get(path));
+    expect(!captive_portal::global_captive_portal->active && wifi->connected, "joined, hotspot closed");
+
+    // ---- release build on the home network: the status page and the three things it asks for
+    Answer a = ask(m, "/");
+    expect(a.code == 200 && a.body == status_page, "home network: / is the status page");
+    expect(std::find(a.headers.begin(), a.headers.end(), std::make_pair(std::string("Content-Encoding"), std::string("gzip"))) != a.headers.end(),
+           "sent as gzip");
+    expect(ask(m, "/?esphome=1").code == 0, "/?esphome=1 is left to ESPHome: its own page stays reachable");
+    expect(ask(m, "/?other=1").code == 200, "any other query still gets the status page");
+    a = ask(m, "/dl/status");
+    expect(a.code == 200 && has(a.body, "\"hotspot\":false") && has(a.body, "\"secured\":false,\"login\":false,\"auto_update\":true"),
+           "home network: /dl/status", a.body);
+    expect(ask(m, "/dl/report").code == 200 && has(ask(m, "/dl/report").body, "model: GTD65GBSJ3WS"), "home network: /dl/report");
+    for (const char *path : {"/setup", "/dl/find", "/dl/learn?mode=full", "/dl/check?what=door", "/dl/nothing", "/wifisave?ssid=Other&psk=12345678",
+                             "/hotspot-detect.html", "/generate_204", "/config.json", "/events", "/sensor/Remaining%20Time", "/update/Firmware/install"})
+      expect(ask(m, path).code == 0, path, std::to_string(ask(m, path).code));
+    post = AsyncWebServerRequest();
+    post.method_ = HTTP_POST;
+    expect(!m.http("/", post), "home network: only GET requests are taken");
     m.run(2000);
     expect_has(m.status(), "\"learn\":{\"state\":\"idle\"");  // the refused requests started nothing
-    expect(wifi::global_wifi_component->ssid == "Home", "and changed nothing");
+    expect(wifi->ssid == "Home", "and changed nothing");
 
-    // Test build: the walkthrough and its API also answer on the home network. Wi-Fi details still cannot be changed.
+    // A page from another website, open in the owner's browser, gets nothing.
+    const std::map<std::string, std::string> ELSEWHERE = {{"Origin", "http://example.com"}, {"Host", "dryer-link-3fa2c4.local"}};
+    expect(ask(m, "/dl/status", ELSEWHERE).code == 403 && ask(m, "/dl/report", ELSEWHERE).code == 403 && ask(m, "/", ELSEWHERE).code == 403,
+           "another site's page is refused");
+    expect(ask(m, "/dl/status", {{"Origin", "null"}, {"Host", "dryer-link-3fa2c4.local"}}).code == 403, "so is a page with no address of its own");
+    expect(ask(m, "/dl/status", {{"Origin", "http://dryer-link-3fa2c4.local.example.com"}, {"Host", "dryer-link-3fa2c4.local"}}).code == 403,
+           "and one whose name only starts like the module's");
+    expect(ask(m, "/dl/status", {{"Origin", "http://dryer-link-3fa2c4.local"}, {"Host", "dryer-link-3fa2c4.local"}}).code == 200 &&
+               ask(m, "/dl/status", {{"Origin", "http://192.168.1.57"}, {"Host", "192.168.1.57"}}).code == 200 &&
+               ask(m, "/dl/status", {{"Host", "192.168.1.57"}}).code == 200,
+           "the module's own page is served, by name or by number");
+
+    // The password can be changed from the status page, and only from a page of the module's own.
+    expect(ask(m, "/dl/password?new=maple-syrup-42").code == 403, "a bare address (a link, a picture on some website) cannot set a password");
+    expect(ask(m, "/dl/password?new=maple-syrup-42", {{"X-Dryer-Link", ""}}).code == 403, "nor can an empty header");
+    std::map<std::string, std::string> both = ELSEWHERE;
+    both["X-Dryer-Link"] = "1";
+    expect(ask(m, "/dl/password?new=maple-syrup-42", both).code == 403, "nor another site's script, header or not");
+    m.run(50);
+    expect(has(m.status(), "\"secured\":false") && m.base->auth_username_ == nullptr, "nothing changed");
+    expect(ask(m, "/dl/password?new=short12", PAGE).code == 400, "the status page: a password Wi-Fi could not use is refused");
+    expect(ask(m, "/dl/password?new=maple-syrup-42", PAGE).code == 200, "the status page can set one");
+    m.run(50);
+    expect(has(m.status(), "\"secured\":true,\"login\":true") && m.base->auth_username_ != nullptr && std::string(m.base->auth_password_) == "maple-syrup-42",
+           "set: ESPHome's own addresses ask for it too", m.status().substr(0, 120));
+
+    // From then on everything of the module's own asks for the login.
+    a = ask(m, "/");
+    expect(a.code == 401 && a.body.empty(), "status page: asks for the login", std::to_string(a.code));
+    expect(!a.headers.empty() && a.headers[0].first == "WWW-Authenticate", "in the way a browser shows a login box for");
+    expect(ask(m, "/dl/status").code == 401 && ask(m, "/dl/report").code == 401, "so do /dl/status and /dl/report");
+    expect(ask(m, "/", {}, "wrong-password").code == 401 && ask(m, "/dl/status", {}, "maple-syrup-4").code == 401, "a wrong password does not get in");
+    expect(ask(m, "/", {}, "maple-syrup-42").body == status_page && has(ask(m, "/dl/status", {}, "maple-syrup-42").body, "\"login\":true"),
+           "the right one does");
+    expect(ask(m, "/dl/status", ELSEWHERE, "maple-syrup-42").code == 403, "another site's page is refused even in a browser that is logged in");
+    expect(ask(m, "/dl/password?new=another-one-99", PAGE).code == 401, "changing the password needs the login");
+    expect(ask(m, "/dl/password?new=another-one-99", {}, "maple-syrup-42").code == 403, "and the page's header");
+    m.run(50);
+    expect(std::string(m.base->auth_password_) == "maple-syrup-42", "unchanged so far");
+    expect(ask(m, "/dl/password?new=another-one-99", PAGE, "maple-syrup-42").code == 200, "with both it is changed");
+    m.run(50);
+    expect(ask(m, "/", {}, "maple-syrup-42").code == 401 && ask(m, "/", {}, "another-one-99").code == 200, "the old password stops working at once");
+    m.boot(w);
+    m.run(5000);
+    expect(wifi->connected && ask(m, "/").code == 401 && ask(m, "/", {}, "another-one-99").code == 200, "and the login is still asked for after a restart");
+    expect(ask(m, "/dl/password?new=", PAGE, "another-one-99").code == 200, "removing it");
+    m.run(50);
+    expect(ask(m, "/").code == 200 && ask(m, "/dl/status").code == 200 && m.base->auth_username_ == nullptr, "removed: open again");
+
+    // On the setup hotspot there is no login to type: being on that network is the key (its Wi-Fi password, if set).
+    fresh();
+    m.boot(w);
+    m.get("/dl/password?new=maple-syrup-42");
+    m.run(50);
+    m.boot(w);
+    expect(wifi->ap.password_ == "maple-syrup-42" && m.get("/") == walkthrough && ask(m, "/dl/status").code == 200,
+           "hotspot with a password: the walkthrough needs no second login");
+
+    // ---- test build: the walkthrough and its API also answer on the home network, and nothing asks for a login.
+    // Wi-Fi details still cannot be changed there.
     fresh();
     m.setup_on_network = true;
+    m.status_page_login = false;
+    m.auto_update = false;
     m.boot(w);
     until(m, "\"state\":\"found\"", 5000);
     m.get("/wifisave?ssid=Home&psk=12345678");
     m.run(5000);
-    expect_has(m.get("/dl/status"), "\"hotspot\":false");
-    expect(has(m.get("/setup"), "\x1f\x8b"), "test build: /setup serves the walkthrough");
-    expect(m.get("/") == "<not handled>" && m.get("/wifisave?ssid=Other&psk=12345678") == "<not handled>" && m.get("/generate_204") == "<not handled>",
+    a = ask(m, "/dl/status");
+    expect(has(a.body, "\"hotspot\":false") && has(a.body, "\"auto_update\":false"), "test build: says it does not update itself", a.body);
+    expect(ask(m, "/").body == status_page, "test build: / is the status page");
+    expect(ask(m, "/setup").body == walkthrough, "test build: /setup serves the walkthrough");
+    expect(ask(m, "/dl/find").code == 200 && ask(m, "/dl/nothing").code == 404, "test build: the walkthrough's API answers");
+    expect(ask(m, "/wifisave?ssid=Other&psk=12345678").code == 0 && ask(m, "/generate_204").code == 0 && ask(m, "/?esphome=1").code == 0,
            "test build: nothing else is taken over");
+    expect(ask(m, "/dl/status", ELSEWHERE).code == 403 && ask(m, "/setup", ELSEWHERE).code == 403, "test build: another site's page is still refused");
+    expect(ask(m, "/dl/password?new=maple-syrup-42").code == 403 && ask(m, "/dl/password?new=maple-syrup-42", PAGE).code == 200,
+           "test build: the password still needs the page's header");
+    m.run(50);
+    a = ask(m, "/dl/status");
+    expect(a.code == 200 && has(a.body, "\"secured\":true,\"login\":false") && ask(m, "/").code == 200 && m.base->auth_username_ == nullptr,
+           "test build: a password locks the hotspot, and no page asks for it", a.body);
+    m.setup_on_network = false;
+    m.status_page_login = true;
+    m.auto_update = true;
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -1721,6 +1841,22 @@ static int serve(int port, double speed, const std::string &dryer, bool test_bui
       target = in.substr(4, sp - 4);
     }
     AsyncWebServerRequest req;
+    for (size_t pos = in.find("\r\n"); pos != std::string::npos && pos + 2 < in.size();) {  // the browser's headers
+      const size_t end = in.find("\r\n", pos + 2), colon = in.find(':', pos + 2);
+      if (end == std::string::npos || end == pos + 2)
+        break;
+      if (colon != std::string::npos && colon < end) {
+        size_t v = colon + 1;
+        while (v < end && in[v] == ' ')
+          v++;
+        std::string name = in.substr(pos + 2, colon - pos - 2);
+        // Browsers send the names they add themselves in this spelling; a page's own header arrives lower-cased.
+        if (name == "x-dryer-link")
+          name = "X-Dryer-Link";
+        req.headers_[name] = in.substr(v, end - v);
+      }
+      pos = end;
+    }
     std::string type = "text/plain", body, extra;
     int code = 200;
     const bool hotspot = captive_portal::global_captive_portal->active;
@@ -1767,7 +1903,7 @@ static int serve(int port, double speed, const std::string &dryer, bool test_bui
              R"({"ssid":"Maple House Guest","rssi":-52,"lock":0},{"ssid":"NETGEAR-5G-2241","rssi":-67,"lock":1},{"ssid":"Maple House","rssi":-71,"lock":1}]})";
     } else {
       code = 404;
-      body = "status page would be here";
+      body = "ESPHome's part of the module (its own page, event stream and entity addresses) is not in this simulator";
     }
     char head[512];
     snprintf(head, sizeof(head), "HTTP/1.1 %d X\r\nContent-Type: %s\r\nContent-Length: %zu\r\n%sConnection: close\r\n\r\n", code, type.c_str(),

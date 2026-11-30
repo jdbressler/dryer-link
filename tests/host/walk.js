@@ -138,8 +138,10 @@ async function join({ page, expectSees, tap }, password) {
     check(JSON.stringify(info.hidden) === ABSENT, 'exactly the absent features are hidden', JSON.stringify(info.hidden));
     check(info.writes === 1 && info.faults === 0, 'one write (the Extended Tumble check), no faults', JSON.stringify(info));
     check(info.hotspot === false, 'hotspot is gone');
-    for (const p of ['/setup', '/dl/status', '/dl/report', '/dl/learn?mode=full'])
+    for (const p of ['/setup', '/dl/find', '/dl/learn?mode=full'])
       check((await fetch(base + p)).status === 404, 'not served on the home network: ' + p);
+    for (const p of ['/', '/dl/status', '/dl/report'])       // this owner chose a password, so the status page and what it asks for want the login
+      check((await fetch(base + p)).status === 401, 'asks for the login on the home network: ' + p);
   });
 
   console.log('1b. a test build, and an owner who never touches the door');
@@ -158,6 +160,12 @@ async function join({ page, expectSees, tap }, password) {
     check(JSON.stringify(info.hidden) === ABSENT, 'the door is still shown', JSON.stringify(info.hidden));
     const report = await (await fetch(base + '/dl/report')).text();
     check(/model: GTD65GBSJ3WS/.test(report) && /learned: yes, quick check/.test(report), 'report is there after the restart', report.slice(0, 200));
+    const home = await fetch(base + '/');                     // on the home network / is the status page, built to talk to a module
+    const html = await home.text();
+    check(home.status === 200 && /<title>Dryer Link<\/title>/.test(html) && /const LIVE = true;/.test(html) && /ledG: "data:image\/webp/.test(html),
+      'on the home network / is the status page, with its pictures inside', html.slice(0, 120));
+    check((await fetch(base + '/dl/password?new=maple-syrup-42')).status === 403 && (await fetch(base + '/dl/password?new=maple-syrup-42', { headers: { 'X-Dryer-Link': '1' } })).status === 200,
+      'there the password changes only for a request with the page\'s own header');
     await page.goto(base + '/setup');                         // opening the page again later lands on the result
     await expectSees('Check finished');
   }, ['--test-build']);

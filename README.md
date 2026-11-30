@@ -24,8 +24,9 @@ See "What is tested" below.
      do afterwards is on the screen before that tap.
 3. Entities for things this dryer does not have are hidden, and those data points are never polled.
 4. Home Assistant finds the module on its own and assigns its own encryption key when it is added.
-   Without Home Assistant, the module serves a status page at `http://dryer-link-xxxxxx.local`. It asks for a
-   login only if the owner chose a password (user `admin`, that password).
+   With or without Home Assistant, the module serves its own status page at `http://dryer-link-xxxxxx.local`:
+   what the dryer is doing, Stop and Extended Tumble, a newer version when there is one, and the module's own
+   health. It asks for a login only if the owner chose a password (user `admin`, that password).
 5. The module keeps itself up to date: it fetches new releases of this repository by itself.
 6. It reports its own health to its owner, and to nobody else (see "Health of the module").
 
@@ -37,7 +38,7 @@ It never sends a start command. What it can write is listed under "What it write
   with it. The setup network is open and the status page asks for no login, until the owner chooses a password on
   the walkthrough's last screen ("Dryer Link password"; 8 to 63 characters, no spaces). From then on the status
   page asks for `admin` and that password, and the setup network needs it whenever it opens again. It can be
-  chosen, changed or removed only in the walkthrough, so only while the setup network is up.
+  chosen, changed or removed in the walkthrough and, afterwards, on the status page.
 - **Setup window.** The setup network closes 30 minutes after power-up if the module has not been set up. Home
   Assistant can add the module only during the first 30 minutes after a start. In both cases: unplug the module's
   cable for ten seconds and plug it back in.
@@ -51,14 +52,18 @@ It never sends a start command. What it can write is listed under "What it write
 - **A restart after setup is normal.** A few seconds after joining Wi-Fi the module restarts once, to apply what it
   learned (ESPHome only allows entities to be hidden while a device starts).
 - **Updates install themselves** when the dryer is not running, paused or waiting on a delayed start. The module
-  restarts once for each.
+  restarts once for each. Until then the status page shows the newer version with an "Install now" button, and
+  Home Assistant lists it among its updates.
+- **ESPHome's own page** is still there, at `http://dryer-link-xxxxxx.local/?esphome=1`: every entity in one list,
+  and the log. It is the fallback if the status page ever misbehaves.
 - **Full reset.** Unplug and replug the module five times, each within ten seconds of the last. It forgets its Wi-Fi
   what it learned, and its owner's password. That is also the way out of a forgotten password.
 - **Moved to another dryer?** The module notices the different model, learns it again on its own and restarts once.
 
 ## Health of the module
 
-These show up under "Diagnostic" on the module's page in Home Assistant, and on the module's status page.
+These show up under "Diagnostic" on the module's page in Home Assistant. The status page shows the first things to
+look at (dryer answering, Wi-Fi, running time, software) and the rest under "All readings".
 
 | Reading | What it means |
 |---------|---------------|
@@ -92,10 +97,14 @@ as any website does; the repository's owner gets no record of it.
   when it is made: one shared by every module would be public, since the firmware is, and would protect nothing.
   Once the owner has chosen a password, the setup network is WPA2 with that password whenever it opens again
   (after a full reset it is open again).
-- **On the home network** the release firmware serves the status page, Home Assistant's encrypted connection, and
-  nothing else. The status page has no login until the owner chooses a password; it shows the dryer's readings and
-  offers the same controls as Home Assistant (Stop, Extended Tumble). The walkthrough and its commands are not
-  reachable there. Nothing can push firmware to a module.
+- **On the home network** the release firmware serves the status page, ESPHome's web addresses behind it (the
+  live readings, Stop, Extended Tumble, Restart, Install), Home Assistant's encrypted connection, and nothing
+  else. None of the web addresses has a login until the owner chooses a password; then all of them do. The
+  walkthrough and its commands are not reachable there, and nothing can push firmware to a module.
+- **Other websites.** A page from some other website, open in a browser on the home network, is refused by the
+  module (the rule ESPHome applies to its own addresses). The owner's password changes only for a request that
+  carries a header the module's own pages add, which a link, a picture or another site's script cannot send. It
+  travels over the home Wi-Fi in a plain web request, like a router's own settings page.
 - **Updates** are fetched by the module over HTTPS with the certificate checked, and the download is compared with
   the checksum in the release's manifest. If a new version does not start, the bootloader returns to the previous
   one. The firmware is not signed: whoever can publish to this repository's GitHub Pages can update every module.
@@ -124,11 +133,13 @@ GTD65GBSJ3WS every start command is acknowledged and ignored.
 | `dryer-link.yaml` | The device configuration: pins, entities, the list of features a dryer may have, the version. |
 | `dryer-link-test.yaml` | Test build: the same plus network upload, no login, debug logging. Not for customers. |
 | `components/dryer_link/` | The component that finds and learns the dryer, serves the walkthrough and installs updates. |
-| `components/dryer_link/setup.html` | The walkthrough page. Opened as a plain file it runs against a pretend dryer, with controls to pick what happens. |
-| `components/dryer_link/pictures/` | The page's pictures: renders of the board and the case. The build writes them into the page. |
+| `components/dryer_link/setup.html` | The walkthrough page, served on the setup network. Opened as a plain file it runs against a pretend dryer, with controls to pick what happens. |
+| `components/dryer_link/status.html` | The status page, served on the home network. Opens as a plain file the same way. |
+| `components/dryer_link/pictures/` | The pages' pictures: renders of the board and the case. The build writes into each page the ones it shows. |
 | `components/gea/` | The bus component, vendored from mguaylam/esphome-gea with additions (see its `CHANGES-dryer-link.md`). |
 | `flash.sh`, `tools/flash_module.py` | Flash a module through the USB-serial adapter. |
 | `tools/release.py` | Checks a built firmware, writes the update manifest, and checks the update address. |
+| `tools/status_preview.py` | Shows the status page in a browser without a module: a stand-in that answers the way ESPHome's web server does. |
 | `tools/gen_scan_table.py`, `tools/check_features.py` | Regenerate the list of codes the scan asks for; check the tests use the firmware's feature list. |
 | `tests/host/` | Runs the real components on a computer against pretend dryers. |
 | `tests/tools/` | Tests the flash tool. |
@@ -181,32 +192,46 @@ Add the entity to `dryer-link.yaml` with an `id`, then add a line to `dryer_link
 code, the words the walkthrough should use for it, and that `id`. A dryer that does not answer for the code will not
 show the entity. For an option the owner can switch, add `write_check:` with the code a change is written to.
 Copy the line into `FEATURES` in `tests/host/sim.cpp` too; `tools/check_features.py` fails the build if they differ.
+The status page lists a reading it does not know under "All readings", by the entity's name. To give it a place
+of its own, add it to `status.html`.
 
 ## What is tested
 
 On a computer, on every push:
 
 - `tests/host/build.sh`, then `build/sim --test`: the real bus component and the real `dryer_link` component,
-  compiled for the computer, against pretend dryers. 385 checks: a dryer like the GTD65GBSJ3WS, a washer, a dryer
+  compiled for the computer, against pretend dryers. 428 checks: a dryer like the GTD65GBSJ3WS, a washer, a dryer
   that does not report its type, two boards on one bus, a dryer on the newer bus, the cable coming out during
   learning, a collision on the wire, flash that cannot be written, a module moved to a different dryer, a dryer like
   the GFD48GSSK0WW, an older dryer as GE documents them, a board that ignores broadcasts, newer-bus appliances that
   answer only at their own address, refuse a subscription or answer "busy", the owner's password (chosen, changed,
-  removed, stored damaged, forgotten), what is served on the setup network and what on the home network, and
-  self-update with its waiting rules.
+  removed, stored damaged, forgotten), what is served on the setup network and what on the home network, who is
+  let in there (the login, another website's page, a password change without the page's header), and self-update
+  with its waiting rules.
 - `tests/tools/test_flash_module.py`: the commands the flash tool gives the flashing program, and that it writes
   the firmware and nothing else.
 
-By hand (`node tests/host/walk.js`, needs Playwright): the real walkthrough page in a phone-sized browser, clicked
-through from the first screen to the last against the firmware's own logic. 98 checks, including a wrong Wi-Fi
-password, a page that is closed and reopened, a door that is never tried, one that is left out and one that then
-moves, and the owner choosing a password.
+By hand, in `tests/host` (needs Playwright):
+
+- `node walk.js`: the real walkthrough page in a phone-sized browser, clicked through from the first screen to the
+  last against the firmware's own logic. 102 checks, including a wrong Wi-Fi password, a page that is closed and
+  reopened, a door that is never tried, one that is left out and one that then moves, the owner choosing a
+  password, and what the module serves once it is on the home network.
+- `node status-walk.js`: the status page against its built-in pretend dryer. 68 checks: every state it shows
+  (running, finished, paused with the door open, delayed start, idle, a dryer that stopped answering, a dryer with
+  more to report), the controls, the update and its installation, a lost connection, the password, and phone,
+  small-phone and computer sizes.
+- `node status-live.js`: the status page as a module serves it, against `tools/status_preview.py`. 23 checks: that
+  it reads ESPHome's event stream, that its buttons reach the right addresses, and how it behaves once a password
+  is set. The stand-in was written from ESPHome 2026.10.2's source, not captured from a module.
 
 Not tested anywhere yet:
 
 - Anything on a real module: the setup network, with and without a password, how phones open the page (now about 140 kB,
-  because of its pictures), the join to Wi-Fi, the status-page login, Home Assistant adoption, an update fetched
-  from GitHub.
+  because of its pictures), the join to Wi-Fi, Home Assistant adoption, an update fetched from GitHub.
+- The status page on a real module and a real phone: that ESPHome's event stream feeds it as the stand-in does,
+  the browser's login box once a password is set (a module uses "Digest" login, the stand-in the simpler "Basic"),
+  and how it holds up next to Home Assistant's own connection on the module's small memory.
 - Whether the three lights can be seen through the printed case. The page points at them.
 - A real dryer's timing. The pretend dryers use the frame format captured from a GTD65GBSJ3WS, but they are pretend.
 - The newer bus (GEA3) against a real appliance. Nobody involved has such a dryer.
@@ -218,7 +243,7 @@ Not tested anywhere yet:
 - Board: [mulcmu/esphome-ge-laundry-uart](https://github.com/mulcmu/esphome-ge-laundry-uart), MIT, (c) 2021 mulcmu.
 - Data-point numbers and value tables: [GEAppliances/erd-definitions](https://github.com/GEAppliances/erd-definitions),
   BSD 3-Clause, (c) 2024 GE Appliances.
-- The walkthrough's pictures are renders of the board and its case. Part models: the
+- The pictures on the two pages are renders of the board and its case. Part models: the
   [KiCad libraries](https://www.kicad.org/libraries/license/), CC BY-SA 4.0 with the KiCad exception. Case: after
   mulcmu's, MIT.
 

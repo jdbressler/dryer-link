@@ -2,6 +2,7 @@
 // Just enough of ESPHome's ESP-IDF web server to run a handler against a request the simulator made up.
 #include <cstring>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -43,6 +44,27 @@ class AsyncWebServerRequest {
     auto it = args_.find(name);
     return it == args_.end() ? std::string() : it->second;
   }
+  bool hasArg(const char *name) { return args_.count(name) != 0; }
+  // As on the module: a header with nothing after its name counts as not there.
+  std::optional<std::string> get_header(const char *name) const {
+    auto it = headers_.find(name);
+    return it == headers_.end() || it->second.empty() ? std::optional<std::string>() : it->second;
+  }
+  bool hasHeader(const char *name) const { return this->get_header(name).has_value(); }
+  // As in ESPHome: no user name or no password configured means no login. Otherwise the browser must have sent
+  // that login (here: login_user_ and login_pass_, what the person typed into the browser's box).
+  bool authenticate(const char *username, const char *password) const {
+    if (username == nullptr || password == nullptr || *username == 0)
+      return true;
+    return login_user_ == username && login_pass_ == password;
+  }
+  void requestAuthentication() {
+    response.code = 401;
+    response.content_type = "";
+    response.body = "";
+    response.headers.emplace_back("WWW-Authenticate", "Digest realm=\"Login Required\"");
+    sent = true;
+  }
   AsyncWebServerResponse *beginResponse(int code, const char *content_type, const std::string &content) {
     response.code = code;
     response.content_type = content_type;
@@ -65,6 +87,8 @@ class AsyncWebServerRequest {
   http_method method_{HTTP_GET};
   std::string url_;
   std::map<std::string, std::string> args_;
+  std::map<std::string, std::string> headers_;
+  std::string login_user_, login_pass_;
   AsyncWebServerResponse response;
   bool sent{false};
 };

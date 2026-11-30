@@ -1,11 +1,13 @@
-"""Dryer Link: finds the dryer on either GE bus, learns what it has, and serves the setup walkthrough.
+"""Dryer Link: finds the dryer on either GE bus, learns what it has, and serves its two pages.
 
-The walkthrough is setup.html next to this file. It is embedded gzipped, with its LIVE switch turned on so it
-talks to the module instead of its built-in pretend dryer.
+The pages are next to this file: setup.html, the walkthrough on the setup hotspot, and status.html, what the module
+shows on the home network. Each is embedded gzipped, with its LIVE switch turned on so it talks to the module
+instead of its built-in pretend dryer.
 """
 import base64
 import gzip
 from pathlib import Path
+import re
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -33,7 +35,9 @@ CONF_AUTO_UPDATE = "auto_update"
 
 LIVE_OFF = "const LIVE = false;"
 LIVE_ON = "const LIVE = true;"
-PICTURES_SLOT = "{/*PICTURES*/}"  # where setup.html has its pictures written in
+PICTURES_SLOT = "{/*PICTURES*/}"  # where a page has its pictures written in
+# The pages, and the name each has in the firmware (dryer_link.cpp).
+PAGES = {"setup.html": "DRYER_LINK_PAGE_GZ", "status.html": "DRYER_LINK_STATUS_GZ"}
 
 dryer_link_ns = cg.esphome_ns.namespace("dryer_link")
 DryerLink = dryer_link_ns.class_("DryerLink", cg.Component)
@@ -68,9 +72,9 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_FEATURES): cv.All(cv.ensure_list(FEATURE_SCHEMA), cv.Length(min=1, max=32)),
         # Serve the walkthrough and its API on the home network too, not only on the setup hotspot. For test builds.
         cv.Optional(CONF_SETUP_ON_NETWORK, default=False): cv.boolean,
-        # Ask for the owner's password ("admin" + password) on the status page, once they have chosen one. Needs
-        # `web_server: auth:` in the configuration, which only switches the feature on; the password itself is the
-        # one the owner chose in the walkthrough, and until then there is no login.
+        # Ask for the owner's password ("admin" + password) on the status page and on ESPHome's own addresses,
+        # once they have chosen one. Needs `web_server: auth:` in the configuration, which only switches the
+        # feature on; the password itself is the one the owner chose, and until then there is no login.
         cv.Optional(CONF_STATUS_PAGE_LOGIN, default=True): cv.boolean,
         # The update entity to install from, and whether to install by itself when a different version is offered.
         cv.Optional(CONF_UPDATE_ID): cv.use_id(update.UpdateEntity),
@@ -92,17 +96,22 @@ def _final_validate(config):
 FINAL_VALIDATE_SCHEMA = _final_validate
 
 
-def _page_gz() -> bytes:
+def _page_gz(name: str) -> bytes:
     here = Path(__file__).parent
-    page = (here / "setup.html").read_text(encoding="utf-8")
+    page = (here / name).read_text(encoding="utf-8")
     for slot in (LIVE_OFF, PICTURES_SLOT):
         if page.count(slot) != 1:
-            raise cv.Invalid(f"setup.html must contain '{slot}' exactly once")
-    # The module serves the page as one file, and a phone on the setup network has nowhere else to get pictures
-    # from. So they are written into the page here. tests/host/gen_page.py does the same.
+            raise cv.Invalid(f"{name} must contain '{slot}' exactly once")
+    # The module serves a page as one file, and a phone on the setup network has nowhere else to get pictures
+    # from. So the pictures a page names (img: 'name' in its SHOT table) are written into it here, and only
+    # those. tests/host/gen_page.py does the same.
+    names = sorted(set(re.findall(r"\bimg: '(\w+)'", page)))
+    missing = [n for n in names if not (here / "pictures" / f"{n}.webp").is_file()]
+    if missing:
+        raise cv.Invalid(f"{name} names pictures that are not in pictures/: {', '.join(missing)}")
     pictures = ", ".join(
-        f'{p.stem}: "data:image/webp;base64,{base64.b64encode(p.read_bytes()).decode("ascii")}"'
-        for p in sorted((here / "pictures").glob("*.webp"))
+        f'{n}: "data:image/webp;base64,{base64.b64encode((here / "pictures" / f"{n}.webp").read_bytes()).decode("ascii")}"'
+        for n in names
     )
     page = page.replace(PICTURES_SLOT, "{" + pictures + "}").replace(LIVE_OFF, LIVE_ON)
     return gzip.compress(page.encode("utf-8"), compresslevel=9, mtime=0)
@@ -134,7 +143,8 @@ async def to_code(config):
         for entity_id in feature[CONF_ENTITIES]:
             cg.add(var.add_feature_entity(await cg.get_variable(entity_id)))
 
-    gz = _page_gz()
-    data = ", ".join(str(b) for b in gz)
-    cg.add_global(cg.RawExpression(f"extern const uint8_t DRYER_LINK_PAGE_GZ[{len(gz)}] = {{{data}}}"))
-    cg.add_global(cg.RawExpression(f"extern const size_t DRYER_LINK_PAGE_GZ_SIZE = {len(gz)}"))
+    for name, symbol in PAGES.items():
+        gz = _page_gz(name)
+        data = ", ".join(str(b) for b in gz)
+        cg.add_global(cg.RawExpression(f"extern const uint8_t {symbol}[{len(gz)}] = {{{data}}}"))
+        cg.add_global(cg.RawExpression(f"extern const size_t {symbol}_SIZE = {len(gz)}"))
