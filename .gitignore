@@ -6,6 +6,5 @@ __pycache__/
 node_modules/
 .DS_Store
 
-# Never in the repository: each module's setup password (flash.sh writes its label here), and anyone's secrets
-labels/
+# Never in the repository: anyone's secrets
 secrets.yaml

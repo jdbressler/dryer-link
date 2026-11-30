@@ -4,9 +4,8 @@
 # This file contains no secrets and needs no secrets.yaml: every module gets the same firmware.
 #   - First power-up: the module opens its own Wi-Fi network, named like the module ("dryer-link-xxxxxx").
 #     Joining it with a phone opens the setup walkthrough (components/dryer_link/setup.html).
-#   - The password of that network is different on every module. flash.sh makes it up, writes it into a small
-#     flash partition of its own and prints the module's label. It is in no firmware file and no update touches
-#     it. A module flashed some other way has no password and an open hotspot.
+#   - That network has no password, and neither has the status page, until the module's owner chooses one in the
+#     walkthrough. Every module is flashed alike; no password is made up for it and none is in this file.
 #   - The walkthrough finds the dryer on either of GE's two buses, learns which data points this dryer has,
 #     runs two optional hands-on checks, and joins the home Wi-Fi last.
 #   - Entities for things this dryer does not have are hidden. No start command is ever offered.
@@ -78,10 +77,9 @@ factory_reset:
   max_delay: 10s
 
 wifi:
-  # No network and no password in this file. The hotspot is named after the module. Its password is the module's
-  # own, put in place at start-up from the module's label partition (dryer_link.cpp, setup()); a module without
-  # one has an open hotspot. The hotspot exists only until the module is on Wi-Fi, and never for longer than the
-  # setup window above.
+  # No network and no password in this file. The hotspot is named after the module. It is open until the owner
+  # chooses a password in the walkthrough; that one is put in place at start-up (dryer_link.cpp, setup()). The
+  # hotspot exists only until the module is on Wi-Fi, and never for longer than the setup window above.
   ap: {}
   on_connect:
     - output.turn_on: led_green
@@ -91,8 +89,8 @@ wifi:
 captive_portal:
 
 # The status page for homes without Home Assistant. Firmware upload through it is off.
-# The login below only switches the feature on. At start-up the module replaces it with user "admin" and its own
-# label password, or switches the login off if it has no label password (see dryer_link.cpp, setup()).
+# The login below only switches the feature on. At start-up the module replaces it with user "admin" and the
+# password its owner chose, or switches the login off if they chose none (see dryer_link.cpp, setup()).
 web_server:
   port: 80
   version: 3

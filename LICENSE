@@ -21,7 +21,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Parts of this repository come from other projects and keep their own licences:
-components/gea (MIT, mguaylam; see components/gea/LICENSE), tools/qrcodegen.py
-(MIT, Project Nayuki; see the file), and the data-point numbers in
-components/dryer_link/erd_scan_table.h (from GE Appliances' public ERD
-definitions, BSD 3-Clause).
+components/gea (MIT, mguaylam; see components/gea/LICENSE), and the
+data-point numbers in components/dryer_link/erd_scan_table.h (from GE
+Appliances' public ERD definitions, BSD 3-Clause).

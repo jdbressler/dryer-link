@@ -13,6 +13,8 @@ It has not yet run on a module or against a real dryer. "Dryer Link" is a placeh
 - Source in a public GitHub repository (`jdbressler/dryer-link`, MIT, (c) Snow Wood Tech); modules update themselves
   from its releases.
 - Secure and easy to use.
+- Every module is made alike: no password out of the box and no label to hand over with it. The owner of a module
+  may choose a password in the walkthrough. (Before 0.2.0 each module got a password of its own on a printed label.)
 - The module reports its own health, locally and only to its owner. No check-in, no fleet view: the maker does not
   learn the status of anyone's module.
 
@@ -92,12 +94,14 @@ next restart.
 ## What the module serves
 On the hotspot every address returns the walkthrough (that is what makes phones open it). The page's API:
 
-- `GET /dl/status` JSON: `name`, `fw`, `hotspot`, `secured` (the module has a label password), `login` (the status
+- `GET /dl/status` JSON: `name`, `fw`, `hotspot`, `secured` (the owner has chosen a password), `login` (the status
   page asks for it), `bus {state: searching|found|none|unsupported, lang: classic|new, address}`,
   `dryer {type, model, serial}`, `learn {state: idle|running|done, mode: quick|full, done, total, secs_left, can[],
   controls[], skipped, unknown}`, `check {what: none|door|power, phase: idle|wait1|wait2|ok|timeout}`,
   `caps {door, power}`, `live {state, door}`, `wifi {state: idle|connecting|ok|fail, ssid}`
 - `GET /dl/find`, `GET /dl/learn?mode=quick|full`, `GET /dl/check?what=door|power|none`
+- `GET /dl/password?new=` sets the owner's password, changes it, or with nothing after `new=` removes it. Anything
+  that is not 8 to 63 printable characters without spaces gets a 400 and changes nothing.
 - `GET /dl/report` plain text for support
 - `GET /wifisave?ssid=&psk=` and ESPHome's own `GET /config.json` (network list)
 
@@ -121,23 +125,37 @@ What is protected, and by what:
 
 | Surface | Release build | Protection |
 |---------|---------------|------------|
-| Setup hotspot | up until the module is on Wi-Fi, at most 30 minutes after a start | WPA2 with the module's own password |
-| Walkthrough and `/dl/` API | hotspot only | the hotspot's password |
-| Status page (port 80) | home network | digest login, user `admin`, the module's own password |
+| Setup hotspot | up until the module is on Wi-Fi, at most 30 minutes after a start | none out of the box; WPA2 once the owner has chosen a password |
+| Walkthrough and `/dl/` API | hotspot only | being within Wi-Fi range during setup; the hotspot's password once there is one |
+| Status page (port 80) | home network | none out of the box; digest login, user `admin`, once the owner has chosen a password |
 | Home Assistant API (port 6053) | home network | ESPHome: the first client within 30 minutes of a start sets the key; encrypted afterwards |
 | Firmware over the network | not possible to push | the module fetches from one HTTPS address, checks the certificate and the checksum |
 | Serial header J2 | physical access | none; whoever can open the module owns it |
 
-- **The module's own password.** `tools/flash_module.py` makes 12 random characters (31-letter alphabet without
-  look-alikes, about 59 bits), writes them to a 4 kB flash partition of their own (`dl_label`, type 0x40, at
-  0x3E0000) and to a label file. Layout: `DLK1`, one length byte, the password, CRC-16 (polynomial 0x1021, start
-  0xFFFF). The firmware reads it at start-up, before Wi-Fi starts, sets it as the hotspot's password, and replaces
-  the placeholder login of the status page with it. Firmware updates and the five-restart reset do not touch that
-  partition. A partition that does not parse counts as "no password": open hotspot, no login.
+- **The owner's password.** No module has one when it is made, and `flash.sh` writes nothing but the firmware. The
+  owner may choose one on the walkthrough's last screen: 8 to 63 printable characters without spaces, because it
+  is also the hotspot's WPA2 password. It is stored with the module's other settings (ESPHome preferences: four
+  marker bytes, then the text), so firmware updates keep it and the five-restart reset clears it, which is the way
+  out of a forgotten one. The firmware reads it at start-up, before Wi-Fi starts, sets it as the hotspot's
+  password and replaces the placeholder login of the status page with it. A stored value that does not pass the
+  same check counts as "no password". When it is chosen, the status page asks for it at once; the hotspot the
+  owner is on is left as it is, because changing it would cut off their phone, and takes it at the next start.
+- **Why none out of the box.** A password of its own for every module has to be printed and handed over with it,
+  which was not wanted. One password shared by every module would be in this public repository, would encrypt
+  nothing against anyone who looked it up, and is the kind of default that the UK's product security rules (in
+  force since April 2024) do not allow. So the honest state of a new module is "open". What that leaves open: while the
+  hotspot is up (until the module is on Wi-Fi, at most 30 minutes after a start), anyone within Wi-Fi range of the
+  dryer can join it, use the walkthrough, including choosing the password, and listen to the home Wi-Fi password
+  as it is typed in. And until the owner chooses a password, anyone on the home network can open the status page
+  and use its controls.
+- **It can be changed only on the hotspot.** The walkthrough is not served on the home network, so after setup the
+  owner changes or removes the password by a full reset and a new setup. Not done: a way to change it from the
+  status page or Home Assistant.
 - **No secrets in the firmware.** The configuration's `web_server: auth:` carries a placeholder only to compile the
   login in; it never applies, because the firmware overwrites or clears it before the network is up.
 - **The password is never served** by the status JSON or the report. ESPHome logs the hotspot's password once when
   the hotspot starts; the log is reachable only through the status page (behind that password) and Home Assistant.
+  In the test build the status page has no login, so there the log is open to the home network.
 - **Updates are not signed.** Trust is the TLS certificate of the update address plus the checksum in the manifest
   fetched from the same address. Whoever controls this repository's GitHub Pages controls every module. Mitigation:
   two-factor sign-in on the GitHub account; publishing needs a deliberate manual run of the workflow; and the

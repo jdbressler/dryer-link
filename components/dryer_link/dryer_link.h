@@ -17,13 +17,6 @@
 namespace esphome {
 namespace dryer_link {
 
-// The setup password that tools/flash_module.py wrote into this module's "dl_label" flash partition, or "" when
-// there is none. It is different on every module, is printed on the module's label, and is in no firmware file.
-std::string read_setup_password();
-// Checks and decodes the partition's contents. Layout: "DLK1", one length byte, the password, then a CRC-16
-// (polynomial 0x1021, start value 0xFFFF, high byte first) of everything before it.
-std::string parse_label(const uint8_t *data, size_t len);
-
 // One thing a dryer may or may not have: the data point that carries it, the words the setup page uses for it,
 // and the entities that are hidden when this dryer does not answer for it.
 struct Feature {
@@ -49,9 +42,9 @@ struct Saved {
   uint8_t reserved[2];
 } __attribute__((packed));
 
-// The owner's own password, if they chose one in the walkthrough. Out of the box there is none. It is kept with the
-// other settings, so a full reset clears it: a forgotten password is never a dead end.
-// magic set and text empty means "the owner chose to have none".
+// The owner's own password, if they chose one in the walkthrough. Out of the box there is none, and no module is
+// ever given one when it is made. It is kept with the other settings, so a full reset clears it: a forgotten
+// password is never a dead end. Empty text means none.
 struct OwnerPass {
   uint32_t magic;
   char text[64];
@@ -96,7 +89,7 @@ class DryerLink : public Component, public AsyncWebHandler {
 
   // ---- for YAML lambdas ----
   bool is_dryer_found() const { return bus_ == Bus::FOUND; }
-  // The hotspot (and the status page) are protected by this module's own password.
+  // The owner chose a password: it locks the hotspot and, unless switched off, the status page.
   bool is_secured() const { return !setup_password_.empty(); }
 
  protected:
@@ -150,7 +143,7 @@ class DryerLink : public Component, public AsyncWebHandler {
   update::UpdateEntity *update_{nullptr};
   const char *version_{""};
   bool setup_on_network_{false};   // serve the walkthrough and its API on the home network too (test builds)
-  bool status_page_login_{true};   // ask for the module's password, if it has one, on the status page
+  bool status_page_login_{true};   // ask for the owner's password, if they chose one, on the status page
   bool auto_update_{true};
   std::string setup_password_;
   ESPPreferenceObject pass_pref_;

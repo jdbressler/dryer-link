@@ -11,20 +11,21 @@ See "What is tested" below.
 
 ## What it does
 
-1. On first power-up the module opens its own Wi-Fi network, named like the module: `dryer-link-xxxxxx`. The
-   password is on the module's label, with a QR code that joins the network.
+1. On first power-up the module opens its own Wi-Fi network, named like the module: `dryer-link-xxxxxx`. It has
+   no password.
 2. Joining that network with a phone opens a walkthrough of four steps: plug in, check the dryer, join your
    Wi-Fi, finish. It:
    - finds the dryer on either of GE's two buses (the older GEA2 or the newer GEA3),
    - reads what kind of appliance it is, and stops politely if it is not a dryer,
    - learns which data points this dryer has, in about 2 minutes (a full scan of about 12 is under Help),
    - then shows the door's reading live, for the owner to try if they like; nothing has to be passed,
+   - offers the owner a password of their own for the module, which nobody has to take,
    - joins the home Wi-Fi as the last tap, because that closes the setup network and with it the page. What to
      do afterwards is on the screen before that tap.
 3. Entities for things this dryer does not have are hidden, and those data points are never polled.
 4. Home Assistant finds the module on its own and assigns its own encryption key when it is added.
-   Without Home Assistant, the module serves a status page at `http://dryer-link-xxxxxx.local`
-   (user `admin`, password from the label).
+   Without Home Assistant, the module serves a status page at `http://dryer-link-xxxxxx.local`. It asks for a
+   login only if the owner chose a password (user `admin`, that password).
 5. The module keeps itself up to date: it fetches new releases of this repository by itself.
 6. It reports its own health to its owner, and to nobody else (see "Health of the module").
 
@@ -32,9 +33,11 @@ It never sends a start command. What it can write is listed under "What it write
 
 ## Things an installer should know
 
-- **The label.** `flash.sh` gives every module its own password and writes a label to print. The password locks the
-  setup network and the status page. It is stored on the module and in the label file, nowhere else. If a label is
-  lost, flash the module again through the adapter: it gets a new one.
+- **No password out of the box, and no label.** Every module is flashed alike and nothing has to be handed over
+  with it. The setup network is open and the status page asks for no login, until the owner chooses a password on
+  the walkthrough's last screen ("Dryer Link password"; 8 to 63 characters, no spaces). From then on the status
+  page asks for `admin` and that password, and the setup network needs it whenever it opens again. It can be
+  chosen, changed or removed only in the walkthrough, so only while the setup network is up.
 - **Setup window.** The setup network closes 30 minutes after power-up if the module has not been set up. Home
   Assistant can add the module only during the first 30 minutes after a start. In both cases: unplug the module's
   cable for ten seconds and plug it back in.
@@ -50,7 +53,7 @@ It never sends a start command. What it can write is listed under "What it write
 - **Updates install themselves** when the dryer is not running, paused or waiting on a delayed start. The module
   restarts once for each.
 - **Full reset.** Unplug and replug the module five times, each within ten seconds of the last. It forgets its Wi-Fi
-  and what it learned. It keeps its password.
+  what it learned, and its owner's password. That is also the way out of a forgotten password.
 - **Moved to another dryer?** The module notices the different model, learns it again on its own and restarts once.
 
 ## Health of the module
@@ -83,18 +86,22 @@ as any website does; the repository's owner gets no record of it.
 ## Security
 
 - The firmware is the same on every module and is public, so it contains no passwords and no keys.
-- **Setup network:** WPA2, with the module's own password (12 random characters). The home Wi-Fi password is typed
-  in over that network.
-- **On the home network** the release firmware serves the status page behind the label password, Home Assistant's
-  encrypted connection, and nothing else. The walkthrough and its commands are not reachable there. Nothing can
-  push firmware to a module.
+- **Setup network:** open until the owner chooses a password. It is up until the module is on Wi-Fi, at most 30
+  minutes after a start. During that time anyone within Wi-Fi range of the dryer can join it and use the
+  walkthrough, and the home Wi-Fi password is typed in over it without encryption. No module is given a password
+  when it is made: one shared by every module would be public, since the firmware is, and would protect nothing.
+  Once the owner has chosen a password, the setup network is WPA2 with that password whenever it opens again
+  (after a full reset it is open again).
+- **On the home network** the release firmware serves the status page, Home Assistant's encrypted connection, and
+  nothing else. The status page has no login until the owner chooses a password; it shows the dryer's readings and
+  offers the same controls as Home Assistant (Stop, Extended Tumble). The walkthrough and its commands are not
+  reachable there. Nothing can push firmware to a module.
 - **Updates** are fetched by the module over HTTPS with the certificate checked, and the download is compared with
   the checksum in the release's manifest. If a new version does not start, the bootloader returns to the previous
   one. The firmware is not signed: whoever can publish to this repository's GitHub Pages can update every module.
   Protect the GitHub account accordingly (two-factor sign-in, no shared access).
 - **Home Assistant adoption** is ESPHome's: for 30 minutes after a start, the first Home Assistant (or anyone else
   on the same network who speaks the protocol) to connect sets the key. After that only the key holder gets in.
-- A module flashed without `flash.sh` has no password: open setup network, no login on the status page.
 - The **test build** (`dryer-link-test.yaml`) accepts firmware from anyone on the same network, has no login, and
   answers the walkthrough's commands on the home network. It must not be installed for a customer.
 
@@ -120,11 +127,11 @@ GTD65GBSJ3WS every start command is acknowledged and ignored.
 | `components/dryer_link/setup.html` | The walkthrough page. Opened as a plain file it runs against a pretend dryer, with controls to pick what happens. |
 | `components/dryer_link/pictures/` | The page's pictures: renders of the board and the case. The build writes them into the page. |
 | `components/gea/` | The bus component, vendored from mguaylam/esphome-gea with additions (see its `CHANGES-dryer-link.md`). |
-| `flash.sh`, `tools/flash_module.py` | Flash a module through the USB-serial adapter and make its label. |
+| `flash.sh`, `tools/flash_module.py` | Flash a module through the USB-serial adapter. |
 | `tools/release.py` | Checks a built firmware, writes the update manifest, and checks the update address. |
 | `tools/gen_scan_table.py`, `tools/check_features.py` | Regenerate the list of codes the scan asks for; check the tests use the firmware's feature list. |
 | `tests/host/` | Runs the real components on a computer against pretend dryers. |
-| `tests/tools/` | Tests the flash tool and the label format against the firmware's own parser. |
+| `tests/tools/` | Tests the flash tool. |
 | `.github/workflows/build.yml` | Tests on every push; builds and publishes a release when started by hand. |
 | `DESIGN.md` | Decisions, how it works, what is known about other GE dryers, and what is not done. |
 
@@ -133,14 +140,13 @@ GTD65GBSJ3WS every start command is acknowledged and ignored.
 Needs ESPHome 2026.10.2. No `secrets.yaml` is used.
 
 ```sh
-./flash.sh            # release firmware: wipes the module, flashes it, gives it a password, writes its label
+./flash.sh            # release firmware: wipes the module and flashes it
 ./flash.sh --test     # the same with the test build
-./flash.sh --keep     # firmware only: the module keeps its Wi-Fi details, what it learned, and its password
+./flash.sh --keep     # firmware only: the module keeps its Wi-Fi details, what it learned, and its owner's password
 ```
 
 The board has no USB port. Flashing goes through the J2 header with a 3.3 V USB-serial adapter (3v3, GND, TX to TX,
-RX to RX, hold SW2 while plugging in). Labels are written to `labels/` as SVG files, 62 x 29 mm; that folder holds
-the passwords and is not part of the repository.
+RX to RX, hold SW2 while plugging in). Every module gets the same firmware and nothing else.
 
 The test build can afterwards be updated over Wi-Fi:
 
@@ -185,10 +191,11 @@ On a computer, on every push:
   that does not report its type, two boards on one bus, a dryer on the newer bus, the cable coming out during
   learning, a collision on the wire, flash that cannot be written, a module moved to a different dryer, a dryer like
   the GFD48GSSK0WW, an older dryer as GE documents them, a board that ignores broadcasts, newer-bus appliances that
-  answer only at their own address, refuse a subscription or answer "busy", the label password (valid and damaged),
-  what is served on the setup network and what on the home network, and self-update with its waiting rules.
-- `tests/tools/test_flash_module.py`: the label the flash tool writes is read back by the firmware's own parser,
-  and the commands it gives the flashing program.
+  answer only at their own address, refuse a subscription or answer "busy", the owner's password (chosen, changed,
+  removed, stored damaged, forgotten), what is served on the setup network and what on the home network, and
+  self-update with its waiting rules.
+- `tests/tools/test_flash_module.py`: the commands the flash tool gives the flashing program, and that it writes
+  the firmware and nothing else.
 
 By hand (`node tests/host/walk.js`, needs Playwright): the real walkthrough page in a phone-sized browser, clicked
 through from the first screen to the last against the firmware's own logic. 98 checks, including a wrong Wi-Fi
@@ -197,7 +204,7 @@ moves, and the owner choosing a password.
 
 Not tested anywhere yet:
 
-- Anything on a real module: the setup network and its password, how phones open the page (now about 140 kB,
+- Anything on a real module: the setup network, with and without a password, how phones open the page (now about 140 kB,
   because of its pictures), the join to Wi-Fi, the status-page login, Home Assistant adoption, an update fetched
   from GitHub.
 - Whether the three lights can be seen through the printed case. The page points at them.
@@ -211,8 +218,6 @@ Not tested anywhere yet:
 - Board: [mulcmu/esphome-ge-laundry-uart](https://github.com/mulcmu/esphome-ge-laundry-uart), MIT, (c) 2021 mulcmu.
 - Data-point numbers and value tables: [GEAppliances/erd-definitions](https://github.com/GEAppliances/erd-definitions),
   BSD 3-Clause, (c) 2024 GE Appliances.
-- QR codes on the labels: [QR Code generator library](https://www.nayuki.io/page/qr-code-generator-library), MIT,
-  (c) Project Nayuki (`tools/qrcodegen.py`).
 - The walkthrough's pictures are renders of the board and its case. Part models: the
   [KiCad libraries](https://www.kicad.org/libraries/license/), CC BY-SA 4.0 with the KiCad exception. Case: after
   mulcmu's, MIT.

@@ -144,27 +144,6 @@ static bool password_ok(const std::string &p) {
   return true;
 }
 
-std::string parse_label(const uint8_t *data, size_t len) {
-  if (len < 16 || memcmp(data, "DLK1", 4) != 0)
-    return "";
-  const size_t n = data[4];
-  if (n < 8 || n > 63 || 5 + n + 2 > len)  // WPA2 wants 8 to 63 characters
-    return "";
-  uint16_t crc = 0xFFFF;
-  for (size_t i = 0; i < 5 + n; i++) {
-    crc ^= (uint16_t) data[i] << 8;
-    for (int bit = 0; bit < 8; bit++)
-      crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
-  }
-  if (data[5 + n] != (crc >> 8) || data[5 + n + 1] != (crc & 0xFF))
-    return "";
-  for (size_t i = 0; i < n; i++) {
-    if (data[5 + i] < 0x21 || data[5 + i] > 0x7E)
-      return "";
-  }
-  return std::string((const char *) data + 5, n);
-}
-
 // =====================================================================================================================
 // Setup
 // =====================================================================================================================
@@ -197,18 +176,16 @@ uint32_t DryerLink::hidden_mask_() const {
 }
 
 void DryerLink::setup() {
-  // The module's password locks the setup hotspot (WPA2) and, unless switched off, the status page. Out of the box
+  // The owner's password locks the setup hotspot (WPA2) and, unless switched off, the status page. Out of the box
   // there is none: the hotspot is open and the status page asks for no login. The owner may choose one in the
-  // walkthrough. A module that was flashed with a label password uses that until the owner decides otherwise.
+  // walkthrough. Nothing else can give a module a password.
   this->setup_password_.reserve(64);  // the status page keeps a pointer into it, so it must never move
   this->pass_pref_ = global_preferences->make_preference<OwnerPass>(PASS_KEY, true);
   OwnerPass op{};
   if (this->pass_pref_.load(&op) && op.magic == PASS_MAGIC) {
     op.text[sizeof(op.text) - 1] = 0;
-    if (op.text[0] == 0 || password_ok(op.text))
+    if (password_ok(op.text))
       this->setup_password_ = op.text;
-  } else {
-    this->setup_password_ = read_setup_password();
   }
   if (!this->setup_password_.empty()) {
     auto ap = wifi::global_wifi_component->get_ap();
@@ -257,7 +234,7 @@ void DryerLink::dump_config() {
                 "  Features known: %u\n"
                 "  Learned: %s\n"
                 "  Hidden at start-up: 0x%08" PRIX32 "\n"
-                "  Setup password on this module: %s\n"
+                "  Owner chose a password: %s\n"
                 "  Updates itself: %s",
                 this->version_, (unsigned) this->features_.size(), YESNO(this->learned_), this->boot_hidden_,
                 YESNO(!this->setup_password_.empty()), YESNO(this->update_ != nullptr && this->auto_update_));
@@ -930,7 +907,9 @@ void DryerLink::password_set_(const std::string &password) {
   const bool saved = this->pass_pref_.save(&op) && global_preferences->sync();
   this->setup_password_ = password;
   this->apply_login_();
-  ESP_LOGI(TAG, "The owner %s%s", password.empty() ? "removed the password" : "chose a password", saved ? "" : " (could not be saved)");
+  ESP_LOGI(TAG, "The owner %s", password.empty() ? "removed the password" : "chose a password");
+  if (!saved)
+    ESP_LOGW(TAG, "That could not be stored: it holds until the next restart only");
 }
 
 void DryerLink::wifi_step_(uint32_t now) {
@@ -1201,7 +1180,7 @@ std::string DryerLink::report_() {
   if (this->learn_ == Learn::RUNNING)
     append_f(o, " (running, %u of %u)", (unsigned) this->learn_index_, (unsigned) this->learn_list_.size());
   append_f(o, "\ndoor check: %s\n", this->door_quiet_ ? "no movement seen, door hidden" : "passed or not run");
-  append_f(o, "setup password on this module: %s\n", this->setup_password_.empty() ? "none, hotspot is open" : "yes");
+  append_f(o, "owner's password: %s\n", this->setup_password_.empty() ? "none, hotspot is open" : "yes");
   o += "features (code, present, name):\n";
   for (const auto &f : this->features_)
     append_f(o, "  0x%04X %s %s\n", f.erd, !this->learned_ ? "?  " : f.supported ? "yes" : "no ", f.label);

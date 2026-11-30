@@ -14,7 +14,6 @@ from esphome.components import uart, update, web_server_base
 from esphome.components.gea import CONF_GEA_ID, GEAComponent
 from esphome.components.web_server_base import CONF_WEB_SERVER_BASE_ID
 from esphome.const import CONF_ID, CONF_VERSION
-from esphome.core import CORE
 
 DEPENDENCIES = ["gea", "uart", "wifi", "captive_portal"]
 AUTO_LOAD = ["web_server_base", "update"]
@@ -35,13 +34,6 @@ CONF_AUTO_UPDATE = "auto_update"
 LIVE_OFF = "const LIVE = false;"
 LIVE_ON = "const LIVE = true;"
 PICTURES_SLOT = "{/*PICTURES*/}"  # where setup.html has its pictures written in
-
-# The 4 kB flash partition that holds this module's own setup password. tools/flash_module.py writes it when the
-# module is flashed; firmware updates never touch it. Keep in sync with label_esp32.cpp and that tool.
-LABEL_PARTITION = "dl_label"
-LABEL_PARTITION_TYPE = 0x40
-LABEL_PARTITION_SUBTYPE = 0x00
-LABEL_PARTITION_SIZE = 0x1000
 
 dryer_link_ns = cg.esphome_ns.namespace("dryer_link")
 DryerLink = dryer_link_ns.class_("DryerLink", cg.Component)
@@ -76,8 +68,9 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_FEATURES): cv.All(cv.ensure_list(FEATURE_SCHEMA), cv.Length(min=1, max=32)),
         # Serve the walkthrough and its API on the home network too, not only on the setup hotspot. For test builds.
         cv.Optional(CONF_SETUP_ON_NETWORK, default=False): cv.boolean,
-        # Ask for the module's label password ("admin" + password) on the status page. Needs `web_server: auth:`
-        # in the configuration, which only switches the feature on; the password itself comes from the module.
+        # Ask for the owner's password ("admin" + password) on the status page, once they have chosen one. Needs
+        # `web_server: auth:` in the configuration, which only switches the feature on; the password itself is the
+        # one the owner chose in the walkthrough, and until then there is no login.
         cv.Optional(CONF_STATUS_PAGE_LOGIN, default=True): cv.boolean,
         # The update entity to install from, and whether to install by itself when a different version is offered.
         cv.Optional(CONF_UPDATE_ID): cv.use_id(update.UpdateEntity),
@@ -91,7 +84,7 @@ def _final_validate(config):
     if config[CONF_STATUS_PAGE_LOGIN] and web_server is not None and "auth" not in web_server:
         raise cv.Invalid(
             f"'{CONF_STATUS_PAGE_LOGIN}' needs an 'auth:' block under 'web_server:' (any placeholder login; the module "
-            f"replaces it with its own password). Add one, or set '{CONF_STATUS_PAGE_LOGIN}: false'."
+            f"replaces it with the owner's password, or with none). Add one, or set '{CONF_STATUS_PAGE_LOGIN}: false'."
         )
     return config
 
@@ -140,11 +133,6 @@ async def to_code(config):
         )
         for entity_id in feature[CONF_ENTITIES]:
             cg.add(var.add_feature_entity(await cg.get_variable(entity_id)))
-
-    if CORE.is_esp32:
-        from esphome.components.esp32 import add_partition
-
-        add_partition(LABEL_PARTITION, LABEL_PARTITION_TYPE, LABEL_PARTITION_SUBTYPE, LABEL_PARTITION_SIZE)
 
     gz = _page_gz()
     data = ", ".join(str(b) for b in gz)

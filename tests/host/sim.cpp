@@ -1,15 +1,13 @@
 // Runs the real bus component and the real dryer_link component on a computer, against pretend dryers.
 //
 //   sim --test                      run the scripted scenarios and check the results
-//   sim --serve PORT [--speed N] [--dryer NAME] [--test-build] [--label PASSWORD]
+//   sim --serve PORT [--speed N] [--dryer NAME] [--test-build]
 //                                   serve the real setup page and the module's API on 127.0.0.1:PORT, so the page can be
 //                                   clicked through (by hand or by tests/host/walk.js) against the firmware's own logic.
 //                                   Time runs N times faster than real time (default 1). Pretend dryers: gtd65 (default),
 //                                   new, washer, none. --test-build behaves like dryer-link-test.yaml (walkthrough also
-//                                   on the home network). --label gives the module a label password. Extra addresses
-//                                   for the test driver: /sim/door?open=0|1, /sim/state?v=N, /sim/cable?in=0|1, /sim/info
-//   sim --parse-label HEX           print the setup password in a label partition image (hex), or nothing if it is not
-//                                   valid. Used to check tools/flash_module.py against the firmware's own parser.
+//                                   on the home network). Extra addresses for the test driver:
+//                                   /sim/door?open=0|1, /sim/state?v=N, /sim/cable?in=0|1, /sim/info
 //
 // What this does not prove: anything about a real dryer's timing or a real phone. It checks the firmware's decisions.
 
@@ -30,9 +28,11 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdarg>
 #include <cstdlib>
+#include <cstring>
 #include <deque>
 #include <functional>
 #include <map>
@@ -111,35 +111,6 @@ void WiFiComponent::save_wifi_sta(const char *new_ssid, const char *new_password
 
 extern const uint8_t DRYER_LINK_PAGE_GZ[];
 extern const size_t DRYER_LINK_PAGE_GZ_SIZE;
-
-// The module's label partition, as flash holds it: erased flash reads 0xFF.
-static std::vector<uint8_t> g_label(80, 0xFF);
-namespace esphome {
-namespace dryer_link {
-std::string read_setup_password() { return parse_label(g_label.data(), g_label.size()); }
-}  // namespace dryer_link
-}  // namespace esphome
-
-// Writes a label the way tools/flash_module.py does (written here independently of the firmware's parser).
-static void set_label(const char *password) {
-  g_label.assign(80, 0xFF);
-  if (password == nullptr)
-    return;
-  std::vector<uint8_t> blob = {'D', 'L', 'K', '1', (uint8_t) strlen(password)};
-  blob.insert(blob.end(), password, password + strlen(password));
-  uint16_t crc = 0xFFFF;  // CRC-16/CCITT-FALSE, as Python's binascii.crc_hqx(data, 0xFFFF)
-  for (uint8_t b : blob) {
-    for (int bit = 7; bit >= 0; bit--) {
-      const bool top = (crc & 0x8000) != 0, in = ((b >> bit) & 1) != 0;
-      crc = (uint16_t)(crc << 1);
-      if (top != in)
-        crc ^= 0x1021;
-    }
-  }
-  blob.push_back(crc >> 8);
-  blob.push_back(crc & 0xFF);
-  std::copy(blob.begin(), blob.end(), g_label.begin());
-}
 
 // =====================================================================================================================
 // Wire formats (written independently of the component, from docs/protocol.md)
@@ -726,7 +697,6 @@ static long until(Module &m, const char *needle, uint32_t limit_ms, uint32_t ste
 static void fresh() {
   sim_flash().clear();
   sim_flash_fails = false;
-  set_label(nullptr);
   wifi::global_wifi_component->ssid.clear();
   wifi::global_wifi_component->password.clear();
   g_log.clear();
@@ -1157,110 +1127,112 @@ static int run_tests() {
   }
 
   // ------------------------------------------------------------------------------------------------------------------
-  section("M. the module's own setup password");
+  section("M. the owner's password");
   {
     auto *wifi = wifi::global_wifi_component;
+    const uint32_t PASS_KEY = 0x44727978;
+    auto admin = [](Module &mod, const std::string &password) {
+      return mod.base->auth_username_ != nullptr && std::string(mod.base->auth_username_) == "admin" && mod.base->auth_password_ != nullptr &&
+             std::string(mod.base->auth_password_) == password;
+    };
+    auto choose = [](Module &mod, const std::string &password) {
+      mod.get("/dl/password?new=" + password);
+      mod.run(50);
+    };
     fresh();
     World w;
     w.classic.boards.push_back(gtd65());
     Module m;
     m.boot(w);
-    expect(wifi->ap.password_.empty(), "no label: the hotspot is open");
-    expect(m.base->auth_username_ == nullptr, "no label: the status page asks for no login");
-    expect_has(m.status(), "\"secured\":false,\"login\":false");
-    expect_has(m.report(), "setup password on this module: none, hotspot is open");
 
-    set_label("kq7m-x2hd-9pwc");
-    m.boot(w);
-    expect(wifi->ap.password_ == "kq7m-x2hd-9pwc", "label: the hotspot needs the label password", wifi->ap.password_);
-    expect(m.base->auth_username_ != nullptr && std::string(m.base->auth_username_) == "admin" && m.base->auth_password_ != nullptr &&
-               std::string(m.base->auth_password_) == "kq7m-x2hd-9pwc",
-           "label: the status page asks for admin and the label password");
+    // Out of the box there is no password, and nothing but the owner can give the module one.
+    expect(wifi->ap.password_.empty(), "new module: the hotspot is open");
+    expect(m.base->auth_username_ == nullptr, "new module: the status page asks for no login");
+    expect_has(m.status(), "\"secured\":false,\"login\":false");
+    expect_has(m.report(), "owner's password: none, hotspot is open");
+    expect(sim_flash().find(PASS_KEY) == sim_flash().end(), "new module: nothing about a password is stored");
+
+    // The owner may choose one in the walkthrough, change it, or remove it.
+    for (const char *bad : {"short12", "has a space", "caf\xC3\xA9-au-lait"})
+      choose(m, bad);
+    choose(m, std::string(64, 'x'));
+    expect(m.base->auth_username_ == nullptr && has(m.status(), "\"secured\":false"), "a password Wi-Fi could not use is refused");
+    choose(m, "maple-syrup-42");
+    expect(admin(m, "maple-syrup-42"), "chosen password: the status page asks for admin and that password at once");
+    expect(wifi->ap.password_.empty(), "chosen password: the hotspot the owner is on stays as it is");
     expect_has(m.status(), "\"secured\":true,\"login\":true");
-    expect_has(m.report(), "setup password on this module: yes");
-    expect(!has(m.status(), "kq7m") && !has(m.report(), "kq7m"), "the password itself is never served");
+    expect_has(m.report(), "owner's password: yes");
+    expect(!has(m.status(), "maple") && !has(m.report(), "maple"), "the password itself is never served");
+    m.boot(w);
+    expect(wifi->ap.password_ == "maple-syrup-42" && admin(m, "maple-syrup-42"), "after a restart the hotspot and the status page both use it",
+           wifi->ap.password_);
 
     m.status_page_login = false;  // as in the test build
     m.boot(w);
-    expect(wifi->ap.password_ == "kq7m-x2hd-9pwc" && m.base->auth_username_ == nullptr, "login switched off: hotspot still locked, page open");
+    expect(wifi->ap.password_ == "maple-syrup-42" && m.base->auth_username_ == nullptr, "login switched off: hotspot still locked, page open");
     expect_has(m.status(), "\"secured\":true,\"login\":false");
     m.status_page_login = true;
 
-    // The longest and shortest passwords Wi-Fi allows.
-    const std::string longest(63, 'x');
-    set_label(longest.c_str());
-    m.boot(w);
-    expect(wifi->ap.password_ == longest, "63 characters accepted");
-    set_label("abcd2345");
-    m.boot(w);
-    expect(wifi->ap.password_ == "abcd2345", "8 characters accepted");
-
-    // A label that is damaged or not a label is treated as no label, never as a password.
-    struct Bad {
-      const char *what;
-      std::function<void()> make;
-    };
-    const Bad bad[] = {
-        {"one byte of the password flipped", [] { set_label("kq7m-x2hd-9pwc"); g_label[7] ^= 0x01; }},
-        {"checksum byte flipped", [] { set_label("kq7m-x2hd-9pwc"); g_label[5 + 14] ^= 0x80; }},
-        {"too short for Wi-Fi (7 characters)", [] { set_label("abc2345"); }},
-        {"a space in it", [] { set_label("kq7m x2hd 9pwc"); }},
-        {"wrong first bytes", [] { set_label("kq7m-x2hd-9pwc"); g_label[0] = 'X'; }},
-        {"length byte larger than the partition read", [] { set_label("kq7m-x2hd-9pwc"); g_label[4] = 200; }},
-        {"all zeroes", [] { g_label.assign(80, 0x00); }},
-        {"erased flash", [] { g_label.assign(80, 0xFF); }},
-    };
-    for (const auto &b : bad) {
-      b.make();
-      m.boot(w);
-      expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, b.what, wifi->ap.password_);
-    }
-    set_label(nullptr);
-
-    // Out of the box there is no password. The owner may choose one in the walkthrough, change it, or remove it.
-    fresh();
-    m.boot(w);
-    expect_has(m.status(), "\"secured\":false,\"login\":false");
-    for (const char *bad : {"short12", "has a space", "caf\xC3\xA9-au-lait"})
-      m.get(std::string("/dl/password?new=") + bad);
-    m.run(50);
-    expect(m.base->auth_username_ == nullptr && has(m.status(), "\"secured\":false"), "a password Wi-Fi could not use is refused");
-    m.get("/dl/password?new=maple-syrup-42");
-    m.run(50);
-    expect(m.base->auth_username_ != nullptr && std::string(m.base->auth_username_) == "admin" && std::string(m.base->auth_password_) == "maple-syrup-42",
-           "chosen password: the status page asks for it at once");
-    expect(wifi->ap.password_.empty(), "chosen password: the hotspot the owner is on stays as it is");
-    expect_has(m.status(), "\"secured\":true,\"login\":true");
-    expect(!has(m.status(), "maple") && !has(m.report(), "maple"), "the chosen password is never served");
-    m.boot(w);
-    expect(wifi->ap.password_ == "maple-syrup-42" && m.base->auth_password_ != nullptr && std::string(m.base->auth_password_) == "maple-syrup-42",
-           "after a restart the hotspot and the status page both use it", wifi->ap.password_);
-    m.get("/dl/password?new=another-one-99");
-    m.run(50);
+    choose(m, "another-one-99");
     m.boot(w);
     expect(wifi->ap.password_ == "another-one-99", "changed password kept across a restart", wifi->ap.password_);
-    m.get("/dl/password?new=");
-    m.run(50);
+    // The longest and shortest passwords Wi-Fi allows.
+    const std::string longest(63, 'x');
+    choose(m, longest);
+    m.boot(w);
+    expect(wifi->ap.password_ == longest && admin(m, longest), "63 characters accepted", wifi->ap.password_);
+    choose(m, "abcd2345");
+    m.boot(w);
+    expect(wifi->ap.password_ == "abcd2345", "8 characters accepted", wifi->ap.password_);
+    choose(m, "");
     expect(m.base->auth_username_ == nullptr && has(m.status(), "\"secured\":false"), "removed: the status page is open again at once");
     m.boot(w);
     expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, "removed: still none after a restart");
 
+    // A stored password that is damaged is treated as none, never as a password.
+    choose(m, "maple-syrup-42");
+    const std::vector<uint8_t> good = sim_flash()[PASS_KEY];
+    expect(good.size() == 68 && memcmp(good.data() + 4, "maple-syrup-42", 15) == 0, "stored as four marker bytes and the text", std::to_string(good.size()));
+    struct Bad {
+      const char *what;
+      std::function<void(std::vector<uint8_t> &)> damage;
+    };
+    const Bad bad[] = {
+        {"damaged: marker bytes wrong", [](std::vector<uint8_t> &r) { r[0] ^= 0x01; }},
+        {"damaged: cut to 7 characters", [](std::vector<uint8_t> &r) { r[4 + 7] = 0; }},
+        {"damaged: a space in it", [](std::vector<uint8_t> &r) { r[4 + 5] = ' '; }},
+        {"damaged: a byte that is not a printable character", [](std::vector<uint8_t> &r) { r[4 + 2] = 0x07; }},
+        {"damaged: all zeroes", [](std::vector<uint8_t> &r) { r.assign(r.size(), 0x00); }},
+        {"damaged: erased flash", [](std::vector<uint8_t> &r) { r.assign(r.size(), 0xFF); }},
+        {"damaged: a record of another size", [](std::vector<uint8_t> &r) { r.resize(40); }},
+    };
+    for (const auto &b : bad) {
+      std::vector<uint8_t> rec = good;
+      b.damage(rec);
+      sim_flash()[PASS_KEY] = rec;
+      m.boot(w);
+      expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, b.what, wifi->ap.password_);
+    }
+    sim_flash()[PASS_KEY] = good;
+    m.boot(w);
+    expect(wifi->ap.password_ == "maple-syrup-42", "the undamaged record is read back", wifi->ap.password_);
+
+    // A password that could not be stored still applies now, and the module says so in its log.
+    choose(m, "");
+    sim_flash_fails = true;
+    choose(m, "wont-be-kept-1");
+    sim_flash_fails = false;
+    expect(admin(m, "wont-be-kept-1"), "storage failed: the password applies for now");
+    expect(std::any_of(g_log.begin(), g_log.end(), [](const std::string &l) { return has(l, "could not be stored"); }),
+           "storage failed: the module's log says so");
+    m.boot(w);
+    expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, "storage failed: none after the restart");
+
     // A full reset wipes the settings, and the password with them.
-    m.get("/dl/password?new=maple-syrup-42");
-    m.run(50);
+    choose(m, "maple-syrup-42");
     sim_flash().clear();
     m.boot(w);
     expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, "a full reset clears a forgotten password");
-
-    // A module that was flashed with a label password: the owner's choice wins, including choosing none.
-    set_label("kq7m-x2hd-9pwc");
-    m.boot(w);
-    expect(wifi->ap.password_ == "kq7m-x2hd-9pwc", "label password applies until the owner chooses");
-    m.get("/dl/password?new=");
-    m.run(50);
-    m.boot(w);
-    expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, "the owner chose none: the label no longer applies");
-    set_label(nullptr);
   }
 
   // ------------------------------------------------------------------------------------------------------------------
@@ -1680,10 +1652,8 @@ static int run_tests() {
 // Serving the page
 // =====================================================================================================================
 
-static int serve(int port, double speed, const std::string &dryer, bool test_build, const std::string &label) {
+static int serve(int port, double speed, const std::string &dryer, bool test_build) {
   fresh();
-  if (!label.empty())
-    set_label(label.c_str());
   World w;
   if (dryer == "gtd65") {
     w.classic.boards.push_back(gtd65());
@@ -1815,7 +1785,7 @@ static int serve(int port, double speed, const std::string &dryer, bool test_bui
 }
 
 int main(int argc, char **argv) {
-  std::string mode, dryer = "gtd65", label;
+  std::string mode, dryer = "gtd65";
   bool test_build = false;
   int port = 8099;
   double speed = 1;
@@ -1834,16 +1804,6 @@ int main(int argc, char **argv) {
       sim_log_level = atoi(argv[++i]);
     } else if (a == "--test-build") {
       test_build = true;
-    } else if (a == "--label" && i + 1 < argc) {
-      label = argv[++i];
-    } else if (a == "--parse-label" && i + 1 < argc) {
-      // The firmware's own parser on a partition image given as hex. Prints the password, or nothing.
-      const std::string hex = argv[++i];
-      std::vector<uint8_t> image;
-      for (size_t k = 0; k + 1 < hex.size(); k += 2)
-        image.push_back((uint8_t) strtol(hex.substr(k, 2).c_str(), nullptr, 16));
-      printf("%s\n", dryer_link::parse_label(image.data(), image.size()).c_str());
-      return 0;
     }
   }
   if (mode == "test") {
@@ -1853,8 +1813,7 @@ int main(int argc, char **argv) {
     return run_tests();
   }
   if (mode == "serve")
-    return serve(port, speed, dryer, test_build, label);
-  fprintf(stderr, "usage: sim --test | --serve PORT [--speed N] [--dryer gtd65|new|washer|none] [--test-build] [--label PASSWORD] [--log 0-5]\n"
-                  "       sim --parse-label HEX\n");
+    return serve(port, speed, dryer, test_build);
+  fprintf(stderr, "usage: sim --test | --serve PORT [--speed N] [--dryer gtd65|new|washer|none] [--test-build] [--log 0-5]\n");
   return 2;
 }

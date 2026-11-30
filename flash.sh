@@ -1,15 +1,14 @@
 #!/bin/bash
 # Flash Dryer Link modules through the USB-serial adapter on J2, one after another (macOS or Linux).
 #
-#   ./flash.sh            the release firmware. Each module is wiped, flashed, given its own setup password,
-#                         and gets a label to print in labels/ (Wi-Fi name, password, QR code).
+#   ./flash.sh            the release firmware. Each module is wiped and flashed, and that is all: every module
+#                         gets the same firmware, no password and no label. Its owner may choose a password in
+#                         the setup walkthrough.
 #   ./flash.sh --test     the same with the test build (dryer-link-test.yaml). Not for customers.
-#   ./flash.sh --keep     firmware only: the module keeps its Wi-Fi details, what it learned, and its password.
-#                         Add --test for the test build.
+#   ./flash.sh --keep     firmware only: the module keeps its Wi-Fi details, what it learned, and its owner's
+#                         password. Add --test for the test build.
 #
 # Wiring, exactly as for any first flash of this board: 3v3, GND, TX to TX, RX to RX; never 5 V.
-# The firmware is the same for every module. Only the password differs, and it exists in two places: on the
-# module and in its label file. labels/ is not part of the repository; keep it to yourself.
 cd "$(dirname "$0")" || exit 1
 ESPHOME="${ESPHOME:-$HOME/.local/bin/esphome}"
 CONF=dryer-link.yaml
@@ -49,7 +48,3 @@ while true; do
   fi
 done
 echo "$N module(s) flashed."
-if [ "$N" -gt 0 ] && [ -z "$KEEP" ]; then
-  echo "Their labels are in the labels folder. Print each one and put it on its module."
-  command -v open >/dev/null 2>&1 && open labels
-fi

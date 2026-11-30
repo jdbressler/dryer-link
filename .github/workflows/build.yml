@@ -34,7 +34,7 @@ jobs:
         run: tests/host/build.sh
       - name: Scenarios against pretend dryers
         run: SIM_QUIET=1 tests/host/build/sim --test
-      - name: Flash tool and label format
+      - name: Flash tool
         run: python3 tests/tools/test_flash_module.py
 
   publish:
@@ -100,5 +100,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "v$V" --target "$GITHUB_SHA" --title "Dryer Link $V" \
-            --notes "Modules install this version by themselves. The .ota.bin is what they fetch. The .factory.bin is for a first flash through the adapter; use flash.sh for that, which also gives the module its setup password." \
+            --notes "Modules install this version by themselves. The .ota.bin is what they fetch. The .factory.bin is for a first flash through the adapter; use flash.sh for that." \
             "site/firmware/dryer-link-$V.ota.bin" "dryer-link-$V.factory.bin" site/firmware/manifest.json
