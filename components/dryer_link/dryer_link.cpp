@@ -953,11 +953,9 @@ bool DryerLink::canHandle(AsyncWebServerRequest *request) const {
   if (this->portal_active_())
     return url != "/config.json";
   // On the home network: the status page at /, and the three things it asks this component for. ESPHome's own
-  // status page stays reachable at /?esphome=1, and its event stream and entity addresses are not touched: the
-  // status page uses them.
-  if (url == "/")
-    return !request->hasArg("esphome");
-  if (url == "/dl/status" || url == "/dl/report" || url == "/dl/password")
+  // page is never served (and is not built in: see web_server in dryer-link.yaml). Its event stream and entity
+  // addresses are not touched: the status page uses them.
+  if (url == "/" || url == "/dl/status" || url == "/dl/report" || url == "/dl/password")
     return true;
   // The walkthrough and the rest of its API are served there only by builds that ask for it (test builds).
   return this->setup_on_network_ && (url.compare(0, 4, "/dl/") == 0 || url == "/setup");

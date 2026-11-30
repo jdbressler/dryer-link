@@ -44,7 +44,6 @@ class AsyncWebServerRequest {
     auto it = args_.find(name);
     return it == args_.end() ? std::string() : it->second;
   }
-  bool hasArg(const char *name) { return args_.count(name) != 0; }
   // As on the module: a header with nothing after its name counts as not there.
   std::optional<std::string> get_header(const char *name) const {
     auto it = headers_.find(name);

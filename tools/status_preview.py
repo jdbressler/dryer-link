@@ -3,10 +3,8 @@
 
   python3 tools/status_preview.py [PORT] [--test-build] [--hours N]
 
-  http://127.0.0.1:8642/             Dryer Link's own status page (components/dryer_link/status.html), switched to
-                                     talk to a module, exactly as the firmware build embeds it
-  http://127.0.0.1:8642/?esphome=1   ESPHome's own page, as on a module. It is read from the firmware build's sources,
-                                     so build the firmware once first (esphome compile dryer-link.yaml)
+Then open http://127.0.0.1:8642/ : the status page (components/dryer_link/status.html), switched to talk to a
+module as the firmware build switches it. It is read afresh on every load, so an edit shows on reload.
 
 What answers the page here is a stand-in for the module: the entities of dryer-link.yaml as a dryer like the
 GTD65GBSJ3WS ends up with them after learning, with pretend readings, sent in the format of ESPHome 2026.10.2's
@@ -20,7 +18,6 @@ tests/host/sim.cpp. This file is for looking at the page and for tests/host/stat
 It listens on this computer only (127.0.0.1) and stops by itself after --hours (default 2).
 """
 import base64
-import gzip
 import json
 import queue
 import re
@@ -33,8 +30,6 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 COMPONENT = ROOT / "components" / "dryer_link"
-STOCK_PAGE = [ROOT / ".esphome" / "build" / name / "src" / "esphome" / "components" / "web_server" / "server_index_v3.h"
-              for name in ("dryer-link", "dryer-link-test")]
 
 NONE, CONFIG, DIAGNOSTIC = 0, 1, 2  # ESPHome's entity categories, as the page receives them
 START = time.time()
@@ -46,15 +41,6 @@ def own_page() -> bytes:
     page = (COMPONENT / "status.html").read_text(encoding="utf-8")
     assert page.count("const LIVE = false;") == 1, "status.html must contain its LIVE switch exactly once"
     return page.replace("const LIVE = false;", "const LIVE = true;").encode("utf-8")  # pictures: fetched from /pictures/
-
-
-def stock_page():
-    header = next((h for h in STOCK_PAGE if h.is_file()), None)
-    if header is None:
-        return None
-    src = header.read_text()
-    start = src.index("INDEX_GZ[] PROGMEM = {")
-    return gzip.decompress(bytes(int(x, 16) for x in re.findall(r"0x[0-9a-fA-F]{2}", src[start : src.index("};", start)])))
 
 
 def uptime() -> int:
@@ -205,13 +191,7 @@ class Handler(BaseHTTPRequestHandler):
         path, query = url.path, parse_qs(url.query, keep_blank_values=True)
         if not self.let_in():
             return
-        if path == "/" and "esphome" in query:
-            page = stock_page()
-            if page is None:
-                self.plain(404, "ESPHome's own page was not found. Build the firmware once first: esphome compile dryer-link.yaml")
-            else:
-                self.plain(200, page, "text/html")
-        elif path == "/":
+        if path == "/":
             self.plain(200, own_page(), "text/html")
         elif path.startswith("/pictures/") and re.fullmatch(r"/pictures/\w+\.webp", path) and (COMPONENT / path[1:]).is_file():
             self.plain(200, (COMPONENT / path[1:]).read_bytes(), "image/webp")
@@ -314,7 +294,7 @@ def main() -> int:
     stop = threading.Timer(hours * 3600, server.shutdown)
     stop.daemon = True
     stop.start()
-    print(f"Status page preview on http://127.0.0.1:{port}/  (ESPHome's own page: /?esphome=1); stops by itself in {hours:g} h", flush=True)
+    print(f"Status page preview on http://127.0.0.1:{port}/ ; stops by itself in {hours:g} h", flush=True)
     server.serve_forever()
     return 0
 

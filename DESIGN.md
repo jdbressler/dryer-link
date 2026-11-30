@@ -11,7 +11,7 @@ It has not yet run on a module or against a real dryer. "Dryer Link" is a placeh
 - The walkthrough has four named steps, and joining Wi-Fi is the last tap.
 - Sites may have no Home Assistant: the module also serves a status page. Home Assistant assigns its own key.
 - The status page is Dryer Link's own, in the walkthrough's look, with an Install button for updates and the
-  owner's password setting. ESPHome's stock page is not what an owner sees.
+  owner's password setting. ESPHome's stock page is not served, and is not in the firmware.
 - Source in a public GitHub repository (`jdbressler/dryer-link`, MIT, (c) Snow Wood Tech); modules update themselves
   from its releases.
 - Secure and easy to use.
@@ -111,7 +111,9 @@ On the hotspot all of that is served, and nothing asks for a login: being on tha
 
 On the home network the module serves, of its own:
 
-- `GET /` the status page (`status.html`). `/?esphome=1` is left to ESPHome, so its stock page stays reachable.
+- `GET /` the status page (`status.html`). ESPHome's own page is gone: the module answers `/` itself whatever
+  is added to the address, and `js_url: ""` under `web_server:` leaves ESPHome nothing to build its page from
+  (without it the firmware would carry about 26 kB of page that nothing could open).
 - `GET /dl/status`, of which the page uses `name`, `secured`, `login` and `auto_update` (the module installs
   updates by itself: `auto_update: true` and an update entity configured)
 - `GET /dl/password?new=`, only with the header `X-Dryer-Link` (any value), which both pages send

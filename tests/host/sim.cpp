@@ -1290,8 +1290,8 @@ static int run_tests() {
     expect(a.code == 200 && a.body == status_page, "home network: / is the status page");
     expect(std::find(a.headers.begin(), a.headers.end(), std::make_pair(std::string("Content-Encoding"), std::string("gzip"))) != a.headers.end(),
            "sent as gzip");
-    expect(ask(m, "/?esphome=1").code == 0, "/?esphome=1 is left to ESPHome: its own page stays reachable");
-    expect(ask(m, "/?other=1").code == 200, "any other query still gets the status page");
+    expect(ask(m, "/?esphome=1").body == status_page && ask(m, "/?other=1").body == status_page,
+           "whatever is added to the address: ESPHome's own page is never served");
     a = ask(m, "/dl/status");
     expect(a.code == 200 && has(a.body, "\"hotspot\":false") && has(a.body, "\"secured\":false,\"login\":false,\"auto_update\":true"),
            "home network: /dl/status", a.body);
@@ -1379,8 +1379,9 @@ static int run_tests() {
     expect(ask(m, "/").body == status_page, "test build: / is the status page");
     expect(ask(m, "/setup").body == walkthrough, "test build: /setup serves the walkthrough");
     expect(ask(m, "/dl/find").code == 200 && ask(m, "/dl/nothing").code == 404, "test build: the walkthrough's API answers");
-    expect(ask(m, "/wifisave?ssid=Other&psk=12345678").code == 0 && ask(m, "/generate_204").code == 0 && ask(m, "/?esphome=1").code == 0,
+    expect(ask(m, "/wifisave?ssid=Other&psk=12345678").code == 0 && ask(m, "/generate_204").code == 0 && ask(m, "/events").code == 0,
            "test build: nothing else is taken over");
+    expect(ask(m, "/?esphome=1").body == status_page, "test build: no ESPHome page either");
     expect(ask(m, "/dl/status", ELSEWHERE).code == 403 && ask(m, "/setup", ELSEWHERE).code == 403, "test build: another site's page is still refused");
     expect(ask(m, "/dl/password?new=maple-syrup-42").code == 403 && ask(m, "/dl/password?new=maple-syrup-42", PAGE).code == 200,
            "test build: the password still needs the page's header");

@@ -90,13 +90,14 @@ captive_portal:
 
 # ESPHome's web server. What an owner sees at the module's address is Dryer Link's own status page
 # (components/dryer_link/status.html), which listens to this server's event stream and uses its addresses for the
-# switch, the buttons and the update. ESPHome's own page stays reachable at /?esphome=1. Firmware upload is off.
+# switch, the buttons and the update. ESPHome's own page is not used: the module answers "/" itself, and the empty
+# js_url below keeps ESPHome's page out of the firmware altogether. Firmware upload is off.
 # The login below only switches the feature on. At start-up the module replaces it with user "admin" and the
 # password its owner chose, or switches the login off if they chose none (see dryer_link.cpp, setup()).
 web_server:
   port: 80
   version: 3
-  local: true
+  js_url: ""
   ota: false
   auth:
     type: digest

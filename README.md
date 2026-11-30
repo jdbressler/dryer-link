@@ -54,8 +54,6 @@ It never sends a start command. What it can write is listed under "What it write
 - **Updates install themselves** when the dryer is not running, paused or waiting on a delayed start. The module
   restarts once for each. Until then the status page shows the newer version with an "Install now" button, and
   Home Assistant lists it among its updates.
-- **ESPHome's own page** is still there, at `http://dryer-link-xxxxxx.local/?esphome=1`: every entity in one list,
-  and the log. It is the fallback if the status page ever misbehaves.
 - **Full reset.** Unplug and replug the module five times, each within ten seconds of the last. It forgets its Wi-Fi
   what it learned, and its owner's password. That is also the way out of a forgotten password.
 - **Moved to another dryer?** The module notices the different model, learns it again on its own and restarts once.
