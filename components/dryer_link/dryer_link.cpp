@@ -52,6 +52,8 @@ static const uint8_t SWEEP_COUNT = sizeof(SWEEP);
 static const uint32_t UPDATE_TICK_MS = 5 * 60 * 1000;
 static const uint32_t UPDATE_BACKOFF_MAX_MS = 24 * 60 * 60 * 1000;
 static const uint32_t TRIES_KEY = 0x44727975;  // preference slot
+static const uint32_t PASS_KEY = 0x44727978;   // preference slot
+static const uint32_t PASS_MAGIC = 0x444C5057;
 static const uint8_t LEARN_BUSY_TRIES = 5;
 static const uint32_t LOST_MS = 60000;         // silence after which a found dryer is looked for again
 static const uint32_t KEEPALIVE_MS = 3000;
@@ -131,6 +133,17 @@ static void append_f(std::string &out, const char *fmt, ...) {
   out += buf;
 }
 
+// A password this module takes: one that also works as a Wi-Fi password, because it locks the setup hotspot too.
+static bool password_ok(const std::string &p) {
+  if (p.size() < 8 || p.size() > 63)
+    return false;
+  for (unsigned char c : p) {
+    if (c < 0x21 || c > 0x7E)
+      return false;
+  }
+  return true;
+}
+
 std::string parse_label(const uint8_t *data, size_t len) {
   if (len < 16 || memcmp(data, "DLK1", 4) != 0)
     return "";
@@ -184,24 +197,25 @@ uint32_t DryerLink::hidden_mask_() const {
 }
 
 void DryerLink::setup() {
-  // This module's own password, if it was given one when it was flashed: it locks the setup hotspot (WPA2) and,
-  // unless switched off, the status page. Without one the hotspot is open, as on any self-built module.
-  this->setup_password_ = read_setup_password();
+  // The module's password locks the setup hotspot (WPA2) and, unless switched off, the status page. Out of the box
+  // there is none: the hotspot is open and the status page asks for no login. The owner may choose one in the
+  // walkthrough. A module that was flashed with a label password uses that until the owner decides otherwise.
+  this->setup_password_.reserve(64);  // the status page keeps a pointer into it, so it must never move
+  this->pass_pref_ = global_preferences->make_preference<OwnerPass>(PASS_KEY, true);
+  OwnerPass op{};
+  if (this->pass_pref_.load(&op) && op.magic == PASS_MAGIC) {
+    op.text[sizeof(op.text) - 1] = 0;
+    if (op.text[0] == 0 || password_ok(op.text))
+      this->setup_password_ = op.text;
+  } else {
+    this->setup_password_ = read_setup_password();
+  }
   if (!this->setup_password_.empty()) {
     auto ap = wifi::global_wifi_component->get_ap();
     ap.set_password(this->setup_password_.c_str());
     wifi::global_wifi_component->set_ap(ap);
   }
-#ifdef USE_WEBSERVER_AUTH
-  // The configuration carries a placeholder login only to switch the feature on; what applies is decided here.
-  if (this->status_page_login_ && !this->setup_password_.empty()) {
-    this->base_->set_auth_username("admin");
-    this->base_->set_auth_password(this->setup_password_.c_str());
-  } else {
-    this->base_->set_auth_username(nullptr);
-    this->base_->set_auth_password(nullptr);
-  }
-#endif
+  this->apply_login_();
   this->tries_pref_ = global_preferences->make_preference<UpdateTries>(TRIES_KEY, true);
 
   this->pref_ = global_preferences->make_preference<Saved>(SAVED_KEY, true);
@@ -302,6 +316,11 @@ void DryerLink::loop() {
   if (this->save_wanted_) {
     this->save_wanted_ = false;
     this->save_();
+  }
+  if (this->want_password_set_) {
+    this->want_password_set_ = false;
+    this->password_set_(this->want_password_);
+    this->want_password_.clear();
   }
 
   this->wifi_step_(now);
@@ -887,6 +906,33 @@ void DryerLink::auto_update_step_(uint32_t now) {
   this->update_->perform();
 }
 
+// The status page's login follows the password. The configuration carries a placeholder login only to switch the
+// feature on; what applies is decided here.
+void DryerLink::apply_login_() {
+#ifdef USE_WEBSERVER_AUTH
+  if (this->status_page_login_ && !this->setup_password_.empty()) {
+    this->base_->set_auth_username("admin");
+    this->base_->set_auth_password(this->setup_password_.c_str());
+  } else {
+    this->base_->set_auth_username(nullptr);
+    this->base_->set_auth_password(nullptr);
+  }
+#endif
+}
+
+// The owner set, changed or removed their password (empty = none). The status page follows at once. The hotspot is
+// left running as it is, because changing it would cut off the phone that is asking; it takes the new password at
+// the next start.
+void DryerLink::password_set_(const std::string &password) {
+  OwnerPass op{};
+  op.magic = PASS_MAGIC;
+  memcpy(op.text, password.data(), std::min(password.size(), sizeof(op.text) - 1));
+  const bool saved = this->pass_pref_.save(&op) && global_preferences->sync();
+  this->setup_password_ = password;
+  this->apply_login_();
+  ESP_LOGI(TAG, "The owner %s%s", password.empty() ? "removed the password" : "chose a password", saved ? "" : " (could not be saved)");
+}
+
 void DryerLink::wifi_step_(uint32_t now) {
   auto *wifi = wifi::global_wifi_component;
   if (wifi->is_connected()) {
@@ -988,6 +1034,22 @@ void DryerLink::handleRequest(AsyncWebServerRequest *request) {
     {
       LockGuard guard(this->lock_);
       this->check_begin_(what == "door" ? Check::DOOR : what == "power" ? Check::POWER : Check::NONE);
+    }
+    send_text(request, "application/json", "{}");
+    return;
+  }
+  if (url == "/dl/password") {
+    // Served like the rest of the walkthrough: on the setup hotspot (see canHandle), so whoever asks is standing
+    // next to the module, and has its password if it already has one.
+    const std::string password = request->arg("new");
+    if (!password.empty() && !password_ok(password)) {
+      request->send(400, "text/plain", "A password is 8 to 63 characters, without spaces");
+      return;
+    }
+    {
+      LockGuard guard(this->lock_);
+      this->want_password_ = password;
+      this->want_password_set_ = true;
     }
     send_text(request, "application/json", "{}");
     return;

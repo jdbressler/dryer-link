@@ -1216,6 +1216,51 @@ static int run_tests() {
       expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, b.what, wifi->ap.password_);
     }
     set_label(nullptr);
+
+    // Out of the box there is no password. The owner may choose one in the walkthrough, change it, or remove it.
+    fresh();
+    m.boot(w);
+    expect_has(m.status(), "\"secured\":false,\"login\":false");
+    for (const char *bad : {"short12", "has a space", "caf\xC3\xA9-au-lait"})
+      m.get(std::string("/dl/password?new=") + bad);
+    m.run(50);
+    expect(m.base->auth_username_ == nullptr && has(m.status(), "\"secured\":false"), "a password Wi-Fi could not use is refused");
+    m.get("/dl/password?new=maple-syrup-42");
+    m.run(50);
+    expect(m.base->auth_username_ != nullptr && std::string(m.base->auth_username_) == "admin" && std::string(m.base->auth_password_) == "maple-syrup-42",
+           "chosen password: the status page asks for it at once");
+    expect(wifi->ap.password_.empty(), "chosen password: the hotspot the owner is on stays as it is");
+    expect_has(m.status(), "\"secured\":true,\"login\":true");
+    expect(!has(m.status(), "maple") && !has(m.report(), "maple"), "the chosen password is never served");
+    m.boot(w);
+    expect(wifi->ap.password_ == "maple-syrup-42" && m.base->auth_password_ != nullptr && std::string(m.base->auth_password_) == "maple-syrup-42",
+           "after a restart the hotspot and the status page both use it", wifi->ap.password_);
+    m.get("/dl/password?new=another-one-99");
+    m.run(50);
+    m.boot(w);
+    expect(wifi->ap.password_ == "another-one-99", "changed password kept across a restart", wifi->ap.password_);
+    m.get("/dl/password?new=");
+    m.run(50);
+    expect(m.base->auth_username_ == nullptr && has(m.status(), "\"secured\":false"), "removed: the status page is open again at once");
+    m.boot(w);
+    expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, "removed: still none after a restart");
+
+    // A full reset wipes the settings, and the password with them.
+    m.get("/dl/password?new=maple-syrup-42");
+    m.run(50);
+    sim_flash().clear();
+    m.boot(w);
+    expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, "a full reset clears a forgotten password");
+
+    // A module that was flashed with a label password: the owner's choice wins, including choosing none.
+    set_label("kq7m-x2hd-9pwc");
+    m.boot(w);
+    expect(wifi->ap.password_ == "kq7m-x2hd-9pwc", "label password applies until the owner chooses");
+    m.get("/dl/password?new=");
+    m.run(50);
+    m.boot(w);
+    expect(wifi->ap.password_.empty() && m.base->auth_username_ == nullptr, "the owner chose none: the label no longer applies");
+    set_label(nullptr);
   }
 
   // ------------------------------------------------------------------------------------------------------------------

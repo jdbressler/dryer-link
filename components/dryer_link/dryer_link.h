@@ -49,6 +49,14 @@ struct Saved {
   uint8_t reserved[2];
 } __attribute__((packed));
 
+// The owner's own password, if they chose one in the walkthrough. Out of the box there is none. It is kept with the
+// other settings, so a full reset clears it: a forgotten password is never a dead end.
+// magic set and text empty means "the owner chose to have none".
+struct OwnerPass {
+  uint32_t magic;
+  char text[64];
+} __attribute__((packed));
+
 // How often the firmware offered at the update address has been tried. Stops a release that never "takes" from
 // being installed over and over.
 struct UpdateTries {
@@ -116,6 +124,8 @@ class DryerLink : public Component, public AsyncWebHandler {
   void check_step_(uint32_t now);
   void keepalive_step_(uint32_t now);
   void wifi_step_(uint32_t now);
+  void password_set_(const std::string &password);
+  void apply_login_();
   void auto_update_step_(uint32_t now);
   bool quiet_() const;
   void apply_polling_();
@@ -140,9 +150,12 @@ class DryerLink : public Component, public AsyncWebHandler {
   update::UpdateEntity *update_{nullptr};
   const char *version_{""};
   bool setup_on_network_{false};   // serve the walkthrough and its API on the home network too (test builds)
-  bool status_page_login_{true};   // ask for the label password on the status page
+  bool status_page_login_{true};   // ask for the module's password, if it has one, on the status page
   bool auto_update_{true};
   std::string setup_password_;
+  ESPPreferenceObject pass_pref_;
+  std::string want_password_;       // from the walkthrough, picked up by the main loop
+  bool want_password_set_{false};
   std::vector<Feature> features_;
   ESPPreferenceObject pref_;
   Saved saved_{};
