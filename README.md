@@ -6,7 +6,7 @@ Firmware that connects a GE clothes dryer to Home Assistant, for dryers it has n
 It runs on the OnionStraws Rev 2.2 "mod1" adapter (the open-hardware mulcmu board with an ESP32-C3-WROOM-02), which
 plugs into the RJ45 service port on the back of the dryer and is powered from it.
 
-**Status, 2026-11-23: version 0.1.1 compiles and passes its tests on a computer. It has not yet run on a module.**
+**Status, 2026-11-29: version 0.2.0 compiles and passes its tests on a computer. It has not yet run on a module.**
 See "What is tested" below.
 
 ## What it does
@@ -187,7 +187,7 @@ Copy the line into `FEATURES` in `tests/host/sim.cpp` too; `tools/check_features
 On a computer, on every push:
 
 - `tests/host/build.sh`, then `build/sim --test`: the real bus component and the real `dryer_link` component,
-  compiled for the computer, against pretend dryers. 374 checks: a dryer like the GTD65GBSJ3WS, a washer, a dryer
+  compiled for the computer, against pretend dryers. 385 checks: a dryer like the GTD65GBSJ3WS, a washer, a dryer
   that does not report its type, two boards on one bus, a dryer on the newer bus, the cable coming out during
   learning, a collision on the wire, flash that cannot be written, a module moved to a different dryer, a dryer like
   the GFD48GSSK0WW, an older dryer as GE documents them, a board that ignores broadcasts, newer-bus appliances that

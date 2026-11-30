@@ -1,6 +1,6 @@
 # Dryer Link: design record
 
-Status 2026-11-23: firmware 0.1.1 written (0.1.0 plus the module's health readings). It compiles with ESPHome 2026.10.2 and passes its tests on a computer.
+Status 2026-11-29: firmware 0.2.0 written (0.1.1 plus the rebuilt walkthrough and the owner's optional password, minus the label passwords). It compiles with ESPHome 2026.10.2 and passes its tests on a computer.
 It has not yet run on a module or against a real dryer. "Dryer Link" is a placeholder name.
 
 ## Decisions (made by the owner)

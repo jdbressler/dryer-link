@@ -23,7 +23,7 @@
 #
 # LEDs: green = on Wi-Fi, yellow = dryer answering on the bus, red = unused.
 substitutions:
-  version: "0.1.1"             # a release is this version, tagged "v" + this, built by .github/workflows
+  version: "0.2.0"             # a release is this version, tagged "v" + this, built by .github/workflows
   # Where modules look for updates. Served by GitHub Pages from this repository, written by the release workflow.
   update_manifest: https://jdbressler.github.io/dryer-link/firmware/manifest.json
 
