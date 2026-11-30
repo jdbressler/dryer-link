@@ -58,7 +58,6 @@ p{margin:0}
 .center{text-align:center}
 .grow{flex:1;min-height:18px}
 .mono{font-family:var(--mono)}
-.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 .btn{appearance:none;border:0;width:100%;min-height:56px;border-radius:14px;font:600 17px/1.2 var(--font);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;padding:8px 14px}
 .btn:active{transform:scale(.985)}
@@ -96,13 +95,6 @@ dl{margin:0}
 .meter span{font:14px var(--mono);color:var(--ink2)}
 .bar{margin-top:10px;height:6px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}
 .bar i{display:block;height:6px;border-radius:3px;background:var(--ink);width:0;transition:width .6s ease}
-.phases{list-style:none;margin:22px 0 0;padding:0}
-.phases li{height:40px;display:flex;align-items:center;gap:12px;font-size:15.5px;color:var(--ink3)}
-.phases li.done{color:var(--ink2)}
-.phases li.now{color:var(--ink);font-weight:600}
-.phases .m{width:18px;height:18px;flex:none;display:grid;place-items:center}
-.phases .o{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--ink3)}
-.phases .now .o{border:0;background:var(--ink);animation:breathe 1.6s ease-in-out infinite}
 
 .chips{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .chips li{min-height:34px;padding:6px 12px;border-radius:17px;background:var(--surface);border:1px solid rgba(255,255,255,.14);font-size:14.5px;font-weight:500;display:flex;align-items:center}
@@ -203,7 +195,7 @@ label{display:block;margin-top:22px;font-size:14px;font-weight:500;color:var(--i
 <script>
 "use strict";
 /* Dryer Link setup walkthrough.
-   Served by the module on its own hotspot. With no module behind it (opened as a file, or ?demo), it runs
+   Served by the module on its setup Wi-Fi. With no module behind it (opened as a file, or ?demo), it runs
    against a simulated dryer so the screens can be reviewed. The module API it expects is listed in realApi(). */
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -252,7 +244,7 @@ const bars = (r) => { const n = strength(r); return `<svg aria-hidden="true" wid
 
 /* ---------- module API ---------- */
 function realApi() {
-  /* a request that gives up after 4 s: when the setup network closes, some phones leave requests hanging */
+  /* a request that gives up after 4 s: when the setup Wi-Fi closes, some phones leave requests hanging */
   const get = (u, headers) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 4000); return fetch(u, {cache: 'no-store', signal: c.signal, headers: headers || {}}).finally(() => clearTimeout(t)); };
   const j = (u) => get(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
   return {
@@ -268,7 +260,7 @@ function realApi() {
 }
 function sim() {
   const o = {scenario: 'ok'};
-  const d = {name: 'dryer-link-3fa2c4', fw: '0.1.1', hotspot: true, secured: false, login: false, bus: {state: 'searching', lang: '', address: ''}, dryer: {},
+  const d = {name: 'dryer-link-3fa2c4', fw: '0.2.0', hotspot: true, secured: false, login: false, bus: {state: 'searching', lang: '', address: ''}, dryer: {},
     learn: {state: 'idle', mode: 'quick', done: 0, total: 61, secs_left: 0, can: [], controls: [], skipped: 0, unknown: 0},
     check: {what: 'none', phase: 'idle'}, caps: {door: true, power: true}, live: {door: 'closed'}, wifi: {state: 'idle', ssid: ''}};
   let t0 = Date.now(), lt = 0, ld = 0, ct = 0, wt = 0, gone = false, tries = 0;
@@ -294,7 +286,7 @@ function sim() {
     }
     if (d.wifi.state === 'connecting' && now - wt > 3200) {
       if (o.scenario === 'badpass' && tries < 2) d.wifi.state = 'fail';
-      else gone = true;                                            /* joined: the setup network closes */
+      else gone = true;                                            /* joined: the setup Wi-Fi closes */
     }
   };
   setInterval(tick, 200);
@@ -309,7 +301,7 @@ function sim() {
     networks: () => new Promise((r) => setTimeout(() => r([{ssid: 'Maple House', rssi: -48, lock: 1}, {ssid: 'Maple House Guest', rssi: -52, lock: 0}, {ssid: 'NETGEAR-2241', rssi: -67, lock: 1}, {ssid: 'Linksys01833', rssi: -74, lock: 1}, {ssid: 'HP-Print-7C-OfficeJet', rssi: -80, lock: 0}]), 1100)),
     join(ssid) { tries++; d.wifi = {state: 'connecting', ssid}; wt = Date.now(); return later({}); },
     password(pw) { d.secured = d.login = !!pw; return later({}); },
-    report: () => later('Dryer Link report\nmodule dryer-link-3fa2c4, firmware 0.1.1\nlanguage classic, address 0x2B\nmodel GTD65GBSJ3WS\n0x2000=00 0x2001=00 0x2002=00 0x2007=0258 0x200A=83 ...')
+    report: () => later('Dryer Link report\nmodule dryer-link-3fa2c4, firmware 0.2.0\nlanguage classic, address 0x2B\nmodel GTD65GBSJ3WS\n0x2000=00 0x2001=00 0x2002=00 0x2007=0258 0x200A=83 ...')
   };
 }
 const api = DEMO ? sim() : realApi();
@@ -317,7 +309,7 @@ const api = DEMO ? sim() : realApi();
 /* ---------- walkthrough ---------- */
 /* Four steps. What the customer does on each:  1 plug in (nothing to tap)  2 check the dryer (one tap, then wait)
    3 choose the Wi-Fi and type its password  4 read what comes next, then tap Join. Joining is the last tap because
-   the module closes its setup network once it is on Wi-Fi, and the phone closes this page with it. */
+   the module closes its setup Wi-Fi once it is on the home network, and the phone closes this page with it. */
 const AT = {find: 1, learn: 2, wifi: 3, pass: 3, finish: 4, joining: 4};
 let S = {screen: 'welcome', dev: null, net: null, nets: null, fails: 0, sig: '', key: '', use: 'ha', psk: '', show: true, err: '', retry: false, doorOut: false, armed: false};
 const app = $('#app'), stage = $('#stage');
@@ -353,30 +345,30 @@ function nextStep() {                         /* what to do once the module is o
       ? `<p>Open Home Assistant. In Settings, under Devices &amp; services, this new device is waiting. Tap Add.</p>`
       : `<p>On any phone or computer on your Wi-Fi, open this address in a browser.</p>`}
       <div class="name"><span id="devname">${ha ? devName() : devName() + '.local'}</span><button type="button" data-act="copyname">Copy</button></div>
-      <p class="fine">${ha ? 'Add it within 30 minutes. After that, unplug the module\'s cable for ten seconds first.' : (S.dev.login ? 'Sign in as admin with the password you chose.' : 'It shows what the dryer is doing.')}</p></div>`;
+      <p class="fine">${ha ? 'Add it within 30 minutes. After that, unplug Dryer Link\'s cable for ten seconds first.' : (S.dev.login ? 'Sign in as admin with the password you chose.' : 'It shows what the dryer is doing.') + ` If the address doesn't open, use the IP address your router lists for <b>${devName()}</b>.`}</p></div>`;
 }
 function ownRow() {                           /* optional: out of the box there is no password at all */
   const has = !!S.dev.secured;
-  return `<div class="opt"><div><b>Dryer Link password</b><span>${has ? 'Set. The module\'s own page asks for it.' : 'None. Adding one is optional.'}</span></div><button type="button" data-act="own" aria-haspopup="dialog">${has ? 'Change' : 'Add one'}</button></div>`;
+  return `<div class="opt"><div><b>Dryer Link password</b><span>${has ? 'Set. Dryer Link\'s page asks for it.' : 'None. Adding one is optional.'}</span></div><button type="button" data-act="own" aria-haspopup="dialog">${has ? 'Change' : 'Add one'}</button></div>`;
 }
 function ownSheet(err, typed) {
   const has = !!S.dev.secured;
   sheet(`<div class="grab" aria-hidden="true"></div>
     <div class="shd"><h1 id="sheetTitle">${has ? 'Your password' : 'Add a password'}</h1><button type="button" data-act="close">Close</button></div>
     <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">Optional. Most homes don't need one.</p>
-    <p class="txt14" style="margin-top:10px">Without one, anyone on your Wi-Fi can open Dryer Link's own page and use it. With one, that page asks for it, and so does this setup network the next time it opens.</p>
+    <p class="txt14" style="margin-top:10px">Without one, anyone on your Wi-Fi can open Dryer Link's page and use it. With one, that page asks for it, and so does this setup Wi-Fi the next time it opens.</p>
     <label for="own">${has ? 'New password' : 'Password'}</label>
     <div class="field${err ? ' err' : ''}"><input id="own" type="text" value="${esc(typed || '')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="${err ? 'ownerr' : 'ownhelp'}"${err ? ' aria-invalid="true"' : ''}></div>
     ${err ? `<div class="alert" id="ownerr" role="alert">${ic.bang}<p>${err}</p></div>` : `<p class="fine" id="ownhelp" style="margin-top:8px">At least 8 characters, no spaces. The user name is admin.</p>`}
     <div class="stack" style="margin-top:18px"><button class="btn pri" type="button" data-act="ownsave">Save password</button>${has ? `<button class="btn txt" type="button" data-act="ownnone">Remove the password</button>` : ''}</div>
-    <p class="fine" style="margin-top:14px">Forgot it one day? Unplug the module and plug it back in five times in a row, a few seconds apart. That clears everything, and you set it up again.</p>`, '#own');
+    <p class="fine" style="margin-top:14px">Forgot it one day? Unplug Dryer Link and plug it back in five times in a row, a few seconds apart. That clears everything, and you set it up again.</p>`, '#own');
 }
 function doorCard() {                         /* optional: one live reading the customer can change with their own hand */
   const d = S.dev;
   if ((d.caps || {}).door === false) return '';
-  if (S.doorOut) return `<section class="card"><div class="live"><h2>Door left out</h2><p class="txt14">It won't be shown, so you never see a reading that is stuck.</p></div><div class="pair"><button class="btn sec" type="button" data-act="doorwatch">Watch the door again</button></div></section>`;
+  if (S.doorOut) return `<section class="card"><div class="live"><h2>Door reading hidden</h2><p class="txt14">It won't be shown, so you never see a reading that is stuck.</p></div><div class="pair"><button class="btn sec" type="button" data-act="doorwatch">Watch the door again</button></div></section>`;
   const ph = d.check.what === 'door' ? d.check.phase : 'wait1', open = (d.live || {}).door === 'open';
-  if (ph === 'timeout') return `<section class="card"><div class="live"><h2>No change seen</h2><p class="txt14">If you opened the door and nothing happened here, this model doesn't report its door. Everything else still works.</p></div><div class="pair"><button class="btn sec" type="button" data-act="doorwatch">Watch again</button><button class="btn sec" type="button" data-act="doorout">Leave the door out</button></div></section>`;
+  if (ph === 'timeout') return `<section class="card"><div class="live"><h2>No change seen</h2><p class="txt14">If you opened the door and nothing happened here, this model doesn't report its door. Everything else still works.</p></div><div class="pair"><button class="btn sec" type="button" data-act="doorwatch">Watch again</button><button class="btn sec" type="button" data-act="doorout">Hide the door reading</button></div></section>`;
   const line = ph === 'ok' ? 'The door reports correctly.' : ph === 'wait2' ? 'Seen it open. Now close it.' : 'Open the dryer door and watch this change.';
   return `<section class="card"><div class="live"><div class="hd"><h2>${ph === 'ok' ? 'Door works' : 'Try it, if you like'}</h2><span class="tag"><span class="dotl" aria-hidden="true"></span>LIVE</span></div><p class="txt14" role="status">${line}</p></div>
     <div class="row rule"><span style="font-size:15.5px">Door</span><span class="pill${open ? ' on' : ''}">${ph === 'ok' ? ic.tick : ''}${open ? 'Open' : 'Closed'}</span></div></section>`;
@@ -397,21 +389,21 @@ const V = {
   find: () => {
     const b = S.dev ? S.dev.bus : {state: 'searching'}, d = (S.dev && S.dev.dryer) || {};
     if (b.state === 'found') { show('lightY', CO.yellow); page(`<h1>Found your dryer</h1>
-      <p class="lead">Dryer Link and your dryer are talking. The yellow light on the module stays on while they are.</p>
+      <p class="lead">Your dryer is answering. The yellow light on Dryer Link stays on while it does.</p>
       <dl class="card"><div class="row"><dt>Appliance</dt><dd>${esc(d.type || 'Clothes dryer')}</dd></div>${d.model ? `<div class="row"><dt>Model</dt><dd class="mono">${esc(d.model)}</dd></div>` : ''}</dl>
       <div class="grow"></div>
       <p class="txt14">Next is a ${QUICK_MIN}-minute check of what your dryer can report. You don't need to do anything, and nothing on the dryer will start or change.</p>
       <div class="dock"><button class="btn pri" type="button" data-act="quick">Check my dryer</button></div>`); }
     else if (b.state === 'none') { show('jackLow', CO.click); page(`<h1>No answer from the dryer yet</h1>
       <p class="lead">Usually a quick fix. Check these three things.</p>
-      <ol class="checks"><li><span class="n" aria-hidden="true">1</span><span><b>Both ends of the cable click in.</b> One here on the module, one on the back of the dryer.</span></li>
+      <ol class="checks"><li><span class="n" aria-hidden="true">1</span><span><b>Both ends of the cable click in.</b> One here on Dryer Link, one on the back of the dryer.</span></li>
       <li><span class="n" aria-hidden="true">2</span><span><b>The dryer is plugged into the wall.</b></span></li>
       <li><span class="n" aria-hidden="true">3</span><span><b>The dryer is awake.</b> Press its Power button once so the display lights up.</span></li></ol>
       <div class="grow"></div><div class="dock"><button class="btn pri" type="button" data-act="again">Try again</button><button class="btn txt" type="button" data-act="help">Still no answer</button></div>`); }
     else if (b.state === 'unsupported') { show('jackLow'); page(`<h1>Dryer Link doesn't know this appliance</h1>
       <p class="lead">Something answered on the cable, but it says it is a <b>${esc((d.type || 'different appliance').toLowerCase())}</b>${d.model ? ' (' + esc(d.model) + ')' : ''}.</p>
       <p class="txt14" style="margin-top:14px">Dryer Link is made for GE clothes dryers. Nothing was changed on your appliance. If this is a dryer, send the report to whoever supplied your Dryer Link so it can be added.</p>
-      <div class="grow"></div><div class="dock"><button class="btn pri" type="button" data-act="help">Show the report</button><button class="btn txt" type="button" data-act="again">Try again</button></div>`); }
+      <div class="grow"></div><div class="dock"><button class="btn pri" type="button" data-act="help">Get help</button><button class="btn txt" type="button" data-act="again">Try again</button></div>`); }
     else { show('jack', CO.cable); page(`<h1>Looking for your dryer</h1>
       <p class="lead">Dryer Link is listening on the cable. This usually takes a few seconds.</p>
       <div class="status" role="status"><span class="dotl" aria-hidden="true"></span><span>Listening for the dryer</span></div>
@@ -422,17 +414,15 @@ const V = {
     const L = S.dev.learn;
     if (L.state === 'idle') return V.find();                        /* found, check not started: the Found screen starts it */
     if (L.state === 'running') {
-      const f = L.total ? L.done / L.total : 0, at = f < .15 ? 0 : f < .4 ? 1 : f < .7 ? 2 : 3;
+      const f = L.total ? L.done / L.total : 0;
       if (!$('#bar')) { show('top', CO.scan); page(`<h1>${L.mode === 'full' ? 'Full scan in progress' : 'Reading what your dryer can report'}</h1>
         <div class="meter"><b id="eta" role="status"></b><span id="pct"></span></div>
         <div class="bar" id="bar" role="progressbar" aria-label="Check progress" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-        <ul class="phases" id="phases"></ul><div class="grow"></div>
-        <p class="txt14 center">${L.mode === 'full' ? 'You can put the phone down. If this page closes, join the module\'s Wi-Fi again and it picks up where it was.' : 'Hands off for now. Keep this page open.<br>Nothing on your dryer will start or change.'}</p>`); }
+        <div class="grow"></div>
+        <p class="txt14 center">${L.mode === 'full' ? `You can put the phone down. If this page closes, join Dryer Link's setup Wi-Fi (${devName()}) again and the scan picks up where it was.` : 'Hands off for now. Keep this page open.<br>Nothing on your dryer will start or change.'}</p>`); }
       const p = Math.round(f * 100), eta = mins(L.secs_left);
       $('#bar i').style.width = p + '%'; $('#bar').setAttribute('aria-valuenow', p); $('#pct').textContent = p + '%';
       if ($('#eta').textContent !== eta) $('#eta').textContent = eta;
-      if ($('#phases').dataset.at !== String(at)) { $('#phases').dataset.at = at;
-        $('#phases').innerHTML = ['Who it is', 'Cycles and timers', 'Door and status signals', 'Buttons it supports'].map((t, i) => `<li class="${i < at ? 'done' : i === at ? 'now' : ''}"><span class="m" aria-hidden="true">${i < at ? ic.tick : '<span class="o"></span>'}</span><span>${t}${i < at ? '<span class="vh">, done</span>' : ''}</span></li>`).join(''); }
       return;
     }
     show('topLow'); page(`<h1>Check finished</h1>
@@ -446,24 +436,24 @@ const V = {
 
   wifi: () => { show('radio'); page(`<h1>Choose your home Wi-Fi</h1>
       <ul class="nets" id="nets"><li class="msg" role="status">Looking for networks…</li></ul>
-      <p class="txt14" style="margin-top:16px">Don't see yours? Dryer Link uses 2.4 GHz Wi-Fi, which nearly every router has. Move closer to the router, then look again.</p>
+      <p class="txt14" style="margin-top:16px">Don't see yours? This list is what Dryer Link can pick up from where the dryer is. It uses 2.4 GHz Wi-Fi, which nearly every router has. If your network is hidden, type its name.</p>
       <div class="grow"></div><div class="pair"><button class="btn sec" type="button" data-act="rescan">Look again</button><button class="btn sec" type="button" data-act="manual">Type its name</button></div>`);
     api.networks().then((n) => { if (S.screen !== 'wifi') return; const seen = {};
       const rows = n.filter((a) => a.ssid && !seen[a.ssid] && (seen[a.ssid] = 1)).sort((a, b) => b.rssi - a.rssi);
       S.nets = rows;
-      $('#nets').innerHTML = rows.length ? rows.map((a, i) => `<li><button type="button" data-net="${i}" aria-label="${esc(a.ssid)}, ${['weak', 'fair', 'good', 'strong'][strength(a.rssi) - 1]} signal, ${a.lock ? 'needs a password' : 'no password'}">${bars(a.rssi)}<span class="n">${esc(a.ssid)}</span>${a.lock ? ic.lock : ''}${ic.go}</button></li>`).join('') : '<li class="msg">No networks found. Move closer to your router and look again.</li>';
+      $('#nets').innerHTML = rows.length ? rows.map((a, i) => `<li><button type="button" data-net="${i}" aria-label="${esc(a.ssid)}, ${['weak', 'fair', 'good', 'strong'][strength(a.rssi) - 1]} signal, ${a.lock ? 'needs a password' : 'no password'}">${bars(a.rssi)}<span class="n">${esc(a.ssid)}</span>${a.lock ? ic.lock : ''}${ic.go}</button></li>`).join('') : '<li class="msg">Dryer Link can\'t pick up any network from where the dryer is. Tap Look again, or type your network\'s name.</li>';
     }).catch(() => { if (S.screen === 'wifi') $('#nets').innerHTML = '<li class="msg">Couldn\'t get the list. Tap Look again.</li>'; });
   },
 
   pass: () => { show('');
-    const n = S.net, why = S.err === 'join' ? `<b>${netName()}</b> didn't accept that password. It's still here, so fix it and try again.` : S.err === 'short' ? 'Wi-Fi passwords have at least 8 characters. Check it and try again.' : S.err === 'name' ? 'Type the network\'s name exactly as your router shows it.' : '';
+    const n = S.net, why = S.err === 'join' ? `Dryer Link couldn't join <b>${netName()}</b>. ${n.lock ? 'Usually the password is mistyped. It\'s still in the box: check it and try again.' : 'Try again, or choose another network.'}` : S.err === 'short' ? 'Wi-Fi passwords have at least 8 characters. Check it and try again.' : S.err === 'name' ? 'Type the network\'s name exactly as your router shows it.' : '';
     app.innerHTML = `<button class="back" type="button" data-go="wifi">${ic.back}<span>Other networks</span></button>${head()}
       ${n.manual ? `<h1>Your network</h1><label for="ssid">Network name</label><div class="field${S.err === 'name' ? ' err' : ''}"><input id="ssid" type="text" value="${netName()}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>` : `<p class="pre">${n.lock ? 'Password for' : 'No password needed for'}</p><h1>${netName()}</h1>`}
       ${n.lock ? `<label for="psk">Wi-Fi password</label>
       <div class="field eye${S.err === 'join' || S.err === 'short' ? ' err' : ''}"><input id="psk" type="${S.show ? 'text' : 'password'}" value="${esc(S.psk)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-describedby="${why ? 'pskerr' : 'pskhelp'}"${why && S.err !== 'name' ? ' aria-invalid="true"' : ''}><button type="button" data-act="eye" aria-controls="psk">${S.show ? 'Hide' : 'Show'}</button></div>` : ''}
-      ${why ? `<div class="alert" id="pskerr" role="alert">${ic.bang}<p>${why}</p></div>` : n.lock ? `<p class="fine" id="pskhelp">Shown so you can check it as you type. Capitals matter.</p>` : ''}
+      ${why ? `<div class="alert" id="pskerr" role="alert">${ic.bang}<p>${why}</p></div>` : n.lock ? `<p class="fine" id="pskhelp">Shown so you can check it as you type. Uppercase and lowercase matter.</p>` : ''}
       <button class="btn pri" type="button" data-act="next" style="margin-top:20px">${S.retry ? 'Try again' : 'Next'}</button>
-      ${S.err === 'join' ? `<p class="txt14" style="margin-top:22px">Nothing was lost. Dryer Link is still hearing your dryer.</p>` : ''}`;
+      ${S.err === 'join' ? `<p class="txt14" style="margin-top:22px">Nothing was lost. Your dryer is still answering.</p>` : ''}`;
   },
 
   finish: () => { show('lightYs', CO.green0); page(`<h1>One tap left</h1>
@@ -474,12 +464,12 @@ const V = {
   joining: () => {
     const w = S.dev.wifi, left = !!S.left, done = w.state === 'ok' || left;
     if (!done) { show('radio'); page(`<h1>Joining ${netName()}</h1>
-      <p class="lead">This page closes by itself when it works. If the password is wrong, it stays and tells you.</p>
+      <p class="lead">This page closes by itself when it works. If Dryer Link can't join, the page stays and tells you.</p>
       <div class="status" role="status"><span class="dotl" aria-hidden="true"></span><span>Connecting</span></div>
       <p class="txt14" style="margin-top:22px">Afterwards: ${S.use === 'web' ? `open <b class="mono">${devName()}.local</b> in a browser.` : `open Home Assistant and add <b class="mono">${devName()}</b>.`}</p>`); return; }
     show('lightYG', CO.both); page(`<h1>${left ? 'You should be connected' : 'You\'re connected'}</h1>
-      <p class="lead">${left ? `Dryer Link closed its setup network, which it does once it has joined <b>${netName()}</b>.` : `Dryer Link is on <b>${netName()}</b> and hearing your dryer.`}</p>
-      ${left ? `<ul class="sure"><li><i style="background:var(--green)" aria-hidden="true"></i><span>To be sure: the green light on the module is on.</span></li><li><i aria-hidden="true"></i><span>If <b class="mono" style="color:var(--ink)">${devName()}</b> shows up in your phone's Wi-Fi list again, the password didn't work. Join it and try once more.</span></li></ul>` : ''}
+      <p class="lead">${left ? `Dryer Link closed its setup Wi-Fi, which it does once it has joined <b>${netName()}</b>.` : `Dryer Link is on <b>${netName()}</b>, and your dryer is answering.`}</p>
+      ${left ? `<ul class="sure"><li><i style="background:var(--green)" aria-hidden="true"></i><span>To be sure, check that the green light on Dryer Link is on.</span></li><li><i aria-hidden="true"></i><span>If <b class="mono" style="color:var(--ink)">${devName()}</b> shows up in your phone's Wi-Fi list again, Dryer Link didn't join. Connect to it and try once more.</span></li></ul>` : ''}
       ${nextStep()}`);
   }
 };
@@ -505,7 +495,7 @@ function paint(force) {
 async function poll() {
   try { S.dev = await api.status(); S.fails = 0; S.left = 0; $('#banner').hidden = true; }
   catch (e) { if (S.screen === 'joining' && S.fails >= 4 && !S.left && S.dev && S.dev.wifi.state === 'connecting') { S.left = 1; paint(); }
-    if (++S.fails >= 4 && S.screen !== 'joining') { const b = $('#banner'); b.textContent = 'Lost the connection to the module. Join its Wi-Fi network again to continue. If that network is gone, unplug the module\'s cable for ten seconds and plug it back in.'; b.hidden = false; } return; }
+    if (++S.fails >= 4 && S.screen !== 'joining') { const b = $('#banner'); b.textContent = 'Lost the connection to Dryer Link. Join its setup Wi-Fi' + (S.dev && S.dev.name ? ' (' + S.dev.name + ')' : '') + ' again to continue. If that network is gone, unplug Dryer Link\'s cable for ten seconds and plug it back in.'; b.hidden = false; } return; }
   const d = S.dev;
   if (!S.resumed) { S.resumed = 1; const r = S.screen === 'welcome' && resume(d); if (r) return go(r); }
   if (S.screen === 'learn' && d.bus.state !== 'found') return go('find');
@@ -547,7 +537,7 @@ async function act(a, t) {
     const bad = a === 'ownnone' ? '' : pw.length < 8 ? 'Use at least 8 characters.' : pw.length > 63 ? 'Use 63 characters or fewer.' : /^[\x21-\x7e]+$/.test(pw) ? '' : 'Use letters, numbers and symbols only, without spaces.';
     if (bad) return ownSheet(bad, pw);
     t.disabled = true;
-    try { await api.password(pw); } catch (x) { return ownSheet('That didn\'t save. Check you are still on the module\'s Wi-Fi and try again.', pw); }
+    try { await api.password(pw); } catch (x) { return ownSheet('That didn\'t save. Check that your phone is still on Dryer Link\'s setup Wi-Fi and try again.', pw); }
     S.dev.secured = !!pw; S.dev.login = !!pw;                       /* shown at once; the module's own answer follows */
     lastFocus = null; sheet(); paint(true); $('[data-act=own]').focus();
   }
@@ -593,10 +583,10 @@ function help() {
     <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">Nothing here can start or change anything on your dryer.</p>
     <div class="acts">${item('copy', 'Copy the report', 'Then paste it into a message to whoever supplied your Dryer Link.', ic.copy)}
       ${b.state === 'found' && L.state !== 'running' ? item('full', 'Run the full scan', `About ${FULL_MIN} minutes. Only needed if support asks for it.`) : ''}
-      ${b.state && b.state !== 'found' && ['welcome', 'find'].includes(S.screen) ? item('wifianyway', 'Join Wi-Fi without a dryer', 'For a module that isn\'t plugged into a dryer yet.') : ''}
-      ${S.screen !== 'welcome' ? item('restart', 'Start over', 'Back to the first screen. Nothing is erased.') : ''}</div>
+      ${b.state && b.state !== 'found' && ['welcome', 'find'].includes(S.screen) ? item('wifianyway', 'Join Wi-Fi without a dryer', 'For a Dryer Link that isn\'t plugged into a dryer yet.') : ''}
+      ${S.screen !== 'welcome' ? item('restart', 'Back to the first screen', 'Nothing is erased.') : ''}</div>
     <pre class="rep" id="rep" hidden></pre>
-    <dl class="info"><div><dt>Module</dt><dd>${esc(d.name || 'not known yet')}</dd></div><div><dt>Software</dt><dd>${esc(d.fw || 'not known yet')}</dd></div><div><dt>Dryer</dt><dd>${esc(y.model || 'not found yet')}</dd></div>${b.lang ? `<div><dt>Connection</dt><dd>${esc(b.lang)} · ${esc(b.address)}</dd></div>` : ''}</dl>`);
+    <dl class="info"><div><dt>Name</dt><dd>${esc(d.name || 'not known yet')}</dd></div><div><dt>Software</dt><dd>${esc(d.fw || 'not known yet')}</dd></div><div><dt>Dryer</dt><dd>${esc(y.model || 'not found yet')}</dd></div>${b.lang ? `<div><dt>Connection</dt><dd>${esc(b.lang)} · ${esc(b.address)}</dd></div>` : ''}</dl>`);
 }
 
 /* ---------- preview controls: only when no module is behind the page ---------- */
@@ -607,7 +597,7 @@ if (DEMO) {
     <div class="set">${Object.keys(sc).map((k) => `<button type="button" data-sc="${k}" aria-pressed="${api.opts.scenario === k}">${sc[k]}</button>`).join('')}</div>
     <b>The pretend dryer's door</b><div class="set"><button type="button" data-door="1">Open it</button><button type="button" data-door="0">Close it</button></div>
     <div class="set"><button type="button" data-sc="restart">Start over</button></div>
-    <div>Waits are shortened here. On a real dryer the check takes about ${QUICK_MIN} minutes and the full scan about ${FULL_MIN}. On a real phone the page closes by itself once the module has joined Wi-Fi.</div></div>`; };
+    <div>Waits are shortened here. On a real dryer the check takes about ${QUICK_MIN} minutes and the full scan about ${FULL_MIN}. On a real phone the page closes by itself once Dryer Link has joined Wi-Fi.</div></div>`; };
   $('#demo').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.door) return api.door(b.dataset.door === '1');
     const k = b.dataset.sc; if (k !== 'restart') api.opts.scenario = k;

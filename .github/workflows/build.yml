@@ -3,7 +3,7 @@ name: Build
 # Every push runs the tests. Nothing is published by a push.
 #
 # Publishing is started by hand: Actions tab, "Build", "Run workflow", and type the version that is in
-# dryer-link.yaml. That builds the firmware, puts it at the update address (GitHub Pages) and makes a GitHub
+# dryer-link.yaml, and one line on what is new if you like. That builds the firmware, puts it at the update address (GitHub Pages) and makes a GitHub
 # release. From then on every module in the field installs it by itself, so type the version only when the
 # firmware has been tried on a module.
 on:
@@ -14,6 +14,10 @@ on:
     inputs:
       publish:
         description: "Publish to every module: type the version from dryer-link.yaml (like 0.1.0). Empty: tests only."
+        required: false
+        default: ""
+      summary:
+        description: "What is new, in one line, for the owner. It is shown on the status page. Optional."
         required: false
         default: ""
 
@@ -81,8 +85,9 @@ jobs:
       - name: Check the firmware and lay out the update address
         env:
           V: ${{ steps.version.outputs.version }}
+          SUMMARY: ${{ inputs.summary }}
         run: |
-          python3 tools/release.py site .esphome/build/dryer-link site --repo "$GITHUB_REPOSITORY"
+          python3 tools/release.py site .esphome/build/dryer-link site --repo "$GITHUB_REPOSITORY" --summary "$SUMMARY"
           cp .esphome/build/dryer-link/build/firmware.factory.bin "dryer-link-$V.factory.bin"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
@@ -97,8 +102,12 @@ jobs:
       - name: GitHub release
         env:
           V: ${{ steps.version.outputs.version }}
+          SUMMARY: ${{ inputs.summary }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          # What is new comes first: "Release notes" on the status page opens this.
+          NOTES="Modules install this version by themselves. The .ota.bin is what they fetch. The .factory.bin is for a first flash through a USB-serial adapter; use flash.sh for that."
+          if [ -n "${SUMMARY//[[:space:]]/}" ]; then NOTES="$SUMMARY"$'\n\n'"$NOTES"; fi
           gh release create "v$V" --target "$GITHUB_SHA" --title "Dryer Link $V" \
-            --notes "Modules install this version by themselves. The .ota.bin is what they fetch. The .factory.bin is for a first flash through the adapter; use flash.sh for that." \
+            --notes "$NOTES" \
             "site/firmware/dryer-link-$V.ota.bin" "dryer-link-$V.factory.bin" site/firmware/manifest.json

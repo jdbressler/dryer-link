@@ -24,7 +24,7 @@ from pathlib import Path
 
 
 def module_name(mac: str) -> str:
-    """The name the module gives itself (and its setup network): dryer-link- plus the last six digits of its MAC."""
+    """The name the module gives itself (and its setup Wi-Fi): dryer-link- plus the last six digits of its MAC."""
     return "dryer-link-" + mac.replace(":", "").lower()[-6:]
 
 
@@ -80,7 +80,7 @@ def main() -> int:
         return 1
     mac = re.search(r"MAC:\s*([0-9a-fA-F:]{17})", out)
     name = module_name(mac.group(1)) if mac else "the module"
-    print(f"\nDone: {name}" + (" has the new firmware and its settings." if args.keep else ". That is also the name of its setup network."))
+    print(f"\nDone: {name}" + (" has the new firmware and its settings." if args.keep else ". That is also the name of its setup Wi-Fi."))
     return 0
 
 

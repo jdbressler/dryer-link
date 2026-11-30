@@ -1,6 +1,6 @@
 """Dryer Link: finds the dryer on either GE bus, learns what it has, and serves its two pages.
 
-The pages are next to this file: setup.html, the walkthrough on the setup hotspot, and status.html, what the module
+The pages are next to this file: setup.html, the walkthrough on the setup Wi-Fi, and status.html, what the module
 shows on the home network. Each is embedded gzipped, with its LIVE switch turned on so it talks to the module
 instead of its built-in pretend dryer.
 """
@@ -70,7 +70,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_VERSION): cv.string_strict,
         # At most 32: what was learned is stored as one bit per feature.
         cv.Required(CONF_FEATURES): cv.All(cv.ensure_list(FEATURE_SCHEMA), cv.Length(min=1, max=32)),
-        # Serve the walkthrough and its API on the home network too, not only on the setup hotspot. For test builds.
+        # Serve the walkthrough and its API on the home network too, not only on the setup Wi-Fi. For test builds.
         cv.Optional(CONF_SETUP_ON_NETWORK, default=False): cv.boolean,
         # Ask for the owner's password ("admin" + password) on the status page and on ESPHome's own addresses,
         # once they have chosen one. Needs `web_server: auth:` in the configuration, which only switches the
@@ -102,7 +102,7 @@ def _page_gz(name: str) -> bytes:
     for slot in (LIVE_OFF, PICTURES_SLOT):
         if page.count(slot) != 1:
             raise cv.Invalid(f"{name} must contain '{slot}' exactly once")
-    # The module serves a page as one file, and a phone on the setup network has nowhere else to get pictures
+    # The module serves a page as one file, and a phone on the setup Wi-Fi has nowhere else to get pictures
     # from. So the pictures a page names (img: 'name' in its SHOT table) are written into it here, and only
     # those. tests/host/gen_page.py does the same.
     names = sorted(set(re.findall(r"\bimg: '(\w+)'", page)))

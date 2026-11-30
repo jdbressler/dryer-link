@@ -1,0 +1,14 @@
+Dryer Link
+Copyright (c) 2026 Snow Wood Tech. Released under the MIT license (see LICENSE).
+
+Parts of this repository come from other projects and keep their own licenses:
+
+- components/gea: from mguaylam/esphome-gea, MIT, (c) 2024 mguaylam. See components/gea/LICENSE and
+  components/gea/CHANGES-dryer-link.md.
+- The data-point numbers in components/dryer_link/erd_scan_table.h: from GE Appliances' public ERD definitions
+  (GEAppliances/erd-definitions), BSD 3-Clause, (c) 2024 GE Appliances.
+- The pictures in components/dryer_link/pictures and docs: renders of the board and its case. Part models from the
+  KiCad libraries, CC BY-SA 4.0 with the KiCad exception. Board and case after mulcmu/esphome-ge-laundry-uart, MIT,
+  (c) 2021 mulcmu.
+
+This project is not affiliated with or endorsed by GE Appliances.

@@ -29,7 +29,10 @@ async function withModule(dryer, fn, extra = []) {
   const sees = async (text, ms = 8000) => { try { await page.getByText(text, { exact: false }).first().waitFor({ timeout: ms }); return true; } catch (e) { return false; } };
   const expectSees = async (text, ms) => check(await sees(text, ms), 'page shows "' + text + '"', (await page.locator('#app').innerText()).slice(0, 300).replace(/\n+/g, ' | '));
   const tap = (name) => page.getByRole('button', { name }).first().click();
-  const shot = (name) => page.screenshot({ path: path.join(SHOTS, dryer + (extra.includes('--test-build') ? '_testbuild' : '') + '_' + name + '.png') });
+  // Every screen that is photographed is also read: the owner sees one name for the device. (The report is for support and keeps its own words.)
+  const words = () => page.evaluate(() => { const r = document.querySelector('#rep'); return document.querySelector('#device').innerText.replace(r ? r.innerText : '\u0000', ''); });
+  const shot = async (name) => { const t = await words(); check(!/\bmodule\b|setup network|hotspot/i.test(t), 'screen "' + name + '" says Dryer Link and setup Wi-Fi, nothing else for them', (t.match(/.{0,40}(module|setup network|hotspot).{0,40}/i) || [''])[0]);
+    return page.screenshot({ path: path.join(SHOTS, dryer + (extra.includes('--test-build') ? '_testbuild' : '') + '_' + name + '.png') }); };
   try { await fn({ page, base, sim: sim_, sees, expectSees, tap, shot }); } finally {
     check(errors.length === 0, 'no script errors on the page', errors.join(' / '));
     await browser.close(); sim.kill();
@@ -111,7 +114,7 @@ async function join({ page, expectSees, tap }, password) {
     await expectSees('Use at least 8 characters.');
     await page.locator('#own').fill('maple-leaf-99');
     await tap('Save password');
-    await expectSees("Set. The module's own page asks for it.");
+    await expectSees("Set. Dryer Link's page asks for it.");
     await sleep(300);
     st = await (await fetch(base + '/dl/status')).json();
     check(st.secured === true && st.login === true, 'the module took the password', JSON.stringify({ secured: st.secured, login: st.login }));
@@ -119,15 +122,17 @@ async function join({ page, expectSees, tap }, password) {
     await shot('06_finish');
     await tap('Join Maple House');
     await expectSees('Joining Maple House');
-    await expectSees("didn't accept that password", 12000);
+    await expectSees("Dryer Link couldn't join", 12000);            // a join that failed is not always a wrong password, so the page does not say it is
+    await expectSees("Usually the password is mistyped. It's still in the box");
     check((await page.locator('#psk').inputValue()) === 'wrongpass', 'the refused password is still in the box');
     await shot('07_wrong_password');
     await page.locator('#psk').fill('the right one');
     await tap('Try again');
     // The module joins and closes its setup network, so the page can no longer reach it. That is the normal ending.
     await expectSees('You should be connected', 12000);
-    await expectSees('the green light on the module is on');
+    await expectSees('check that the green light on Dryer Link is on');
     await tap('Web browser');
+    await expectSees("If the address doesn't open, use the IP address your router lists for");
     await expectSees('Sign in as admin with the password you chose.');
     await expectSees('dryer-link-3fa2c4.local');
     check(!(await sees('Lost the connection', 300)), 'no "lost the connection" warning on a successful join');
@@ -185,14 +190,14 @@ async function join({ page, expectSees, tap }, password) {
     check(JSON.stringify(info.hidden) === ABSENT, 'not trying the door does not hide it', JSON.stringify(info.hidden));
   }, ['--test-build']);
 
-  console.log('1d. "Leave the door out" hides it, and watching again brings it back');
+  console.log('1d. "Hide the door reading" hides it, and watching again brings it back');
   await withModule('gtd65', async (m) => {
     const { base, sim, expectSees, tap } = m;
     await m.page.goto(base + '/');
     await toChecked(m);
     await expectSees('No change seen', 12000);
-    await tap('Leave the door out');
-    await expectSees('Door left out');
+    await tap('Hide the door reading');
+    await expectSees('Door reading hidden');
     let report = await (await fetch(base + '/dl/report')).text();
     check(/door check: no movement seen, door hidden/.test(report), 'the module has marked the door as not reporting', (report.match(/door check.*/) || [''])[0]);
     await tap('Watch the door again');
@@ -241,6 +246,8 @@ async function join({ page, expectSees, tap }, password) {
     await expectSees("Dryer Link doesn't know this appliance");
     await expectSees('clothes washer');
     await shot('01_washer');
+    await tap('Get help');                                    // the button says what it is for, and Help is where the report is
+    await expectSees('Copy the report');
   });
 
   console.log('4. a dryer that speaks the new language, and the full scan from Help');
@@ -254,6 +261,7 @@ async function join({ page, expectSees, tap }, password) {
     await shot('01_help_full_scan');
     await tap('Run the full scan');
     await expectSees('Full scan in progress');
+    await expectSees("join Dryer Link's setup Wi-Fi (dryer-link-");   // the network to rejoin is named
     await expectSees('Check finished', 40000);
     check(!(await sees('Extended Tumble', 300)), 'a control this dryer lacks is not offered');
     await tap('Continue to Wi-Fi');

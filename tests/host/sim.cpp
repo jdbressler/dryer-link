@@ -1155,7 +1155,7 @@ static int run_tests() {
     expect(wifi->ap.password_.empty(), "new module: the hotspot is open");
     expect(m.base->auth_username_ == nullptr, "new module: the status page asks for no login");
     expect_has(m.status(), "\"secured\":false,\"login\":false");
-    expect_has(m.report(), "owner's password: none, hotspot is open");
+    expect_has(m.report(), "owner's password: none, setup Wi-Fi is open");
     expect(sim_flash().find(PASS_KEY) == sim_flash().end(), "new module: nothing about a password is stored");
 
     // The owner may choose one in the walkthrough, change it, or remove it.

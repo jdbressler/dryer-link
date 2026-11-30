@@ -1237,7 +1237,7 @@ std::string DryerLink::report_() {
   if (this->learn_ == Learn::RUNNING)
     append_f(o, " (running, %u of %u)", (unsigned) this->learn_index_, (unsigned) this->learn_list_.size());
   append_f(o, "\ndoor check: %s\n", this->door_quiet_ ? "no movement seen, door hidden" : "passed or not run");
-  append_f(o, "owner's password: %s\n", this->setup_password_.empty() ? "none, hotspot is open" : "yes");
+  append_f(o, "owner's password: %s\n", this->setup_password_.empty() ? "none, setup Wi-Fi is open" : "yes");
   o += "features (code, present, name):\n";
   for (const auto &f : this->features_)
     append_f(o, "  0x%04X %s %s\n", f.erd, !this->learned_ ? "?  " : f.supported ? "yes" : "no ", f.label);

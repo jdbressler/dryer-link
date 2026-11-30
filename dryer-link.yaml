@@ -15,7 +15,7 @@
 #   - Nothing about the module or the dryer leaves the home. Everything it reports, including its own health
 #     (temperature, restarts, memory, bus errors), goes to the owner's Home Assistant and its own status page.
 #     The update check is a plain download: it carries no module name and no readings.
-#   - Setup window: 30 minutes after power-up. If the module has not been set up by then, the hotspot closes
+#   - Setup window: 30 minutes after power-up. If the module has not been set up by then, the setup Wi-Fi closes
 #     until the module is unplugged and plugged back in.
 #   - Full reset: unplug and replug the module 5 times, each time within 10 seconds of the last.
 #
@@ -77,9 +77,9 @@ factory_reset:
   max_delay: 10s
 
 wifi:
-  # No network and no password in this file. The hotspot is named after the module. It is open until the owner
+  # No network and no password in this file. The setup Wi-Fi is named after the module. It is open until the owner
   # chooses a password in the walkthrough; that one is put in place at start-up (dryer_link.cpp, setup()). The
-  # hotspot exists only until the module is on Wi-Fi, and never for longer than the setup window above.
+  # setup Wi-Fi exists only until the module is on the home Wi-Fi, and never for longer than the setup window above.
   ap: {}
   on_connect:
     - output.turn_on: led_green

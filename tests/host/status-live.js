@@ -46,8 +46,11 @@ async function withModule(extra, fn) {
     await page.click('[data-act=close]');
 
     ok((await fetch(base + '/dl/password?new=maple-syrup-42')).status === 403, 'a bare request cannot set the password');
-    await page.click('[data-act=own]'); await page.fill('#ownpw', 'maple-syrup-42');
-    await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.click('[data-act=ownsave]')]);     // the page reloads so the browser asks for the password
+    ok(/newer version is ready/.test(await T('#upd')) && !/Dryer Link 0\.2\.1/.test(await T('#upd')), 'a release with nothing but its name as its summary adds no line to the card', await T('#upd'));
+    await page.click('[data-act=own]'); await page.fill('#ownpw', 'maple-syrup-42'); await page.click('[data-act=ownsave]');
+    await page.waitForFunction(() => document.querySelector('#sheetTitle') && document.querySelector('#sheetTitle').textContent === 'Password saved', null, { timeout: 5000 });
+    ok(/user name is admin/.test(await T('#sheetBody')), 'saved: the page first says what the browser is about to ask', await T('#sheetBody'));
+    await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.click('#sheetBody .stack button')]);     // then it reloads, so the browser asks for the password
     await page.waitForFunction(() => /Set\. This page asks for it/.test(document.querySelector('#own').textContent), null, { timeout: 5000 });
     ok(true, 'password saved from the page; it reloads and, logged in, shows it as set');
     ok((await fetch(base + '/')).status === 401 && (await fetch(base + '/dl/status')).status === 401 && (await fetch(base + '/events')).status === 401, 'without the login nothing is served any more');
@@ -75,8 +78,9 @@ async function withModule(extra, fn) {
   await withModule(['--test-build'], async ({ page, T }) => {
     ok(/0\.0\.0-test → 0\.2\.1/.test(await T('#upd')) && /Install it when it suits you/.test(await T('#upd')) && !/installs by itself/.test(await T('#upd')),
       'update card does not say the module installs by itself', await T('#upd'));
-    await page.click('[data-act=own]'); await page.fill('#ownpw', 'maple-syrup-42');
-    await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.click('[data-act=ownsave]')]);
+    await page.click('[data-act=own]'); await page.fill('#ownpw', 'maple-syrup-42'); await page.click('[data-act=ownsave]');
+    await page.waitForFunction(() => document.querySelector('#sheetTitle') && document.querySelector('#sheetTitle').textContent === 'Password saved', null, { timeout: 5000 });
+    await Promise.all([page.waitForNavigation({ timeout: 5000 }), page.keyboard.press('Escape')]);     // closing it any other way loads the page again too
     await page.waitForFunction(() => /does not ask for it/.test(document.querySelector('#own').textContent), null, { timeout: 5000 });
     ok(true, 'a password in a build whose page has no login: the row says so');
   });

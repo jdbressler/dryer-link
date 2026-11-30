@@ -1,6 +1,6 @@
 # Changes to the vendored `gea` component
 
-Source: https://github.com/mguaylam/esphome-gea at commit `ef16751da77f88fdab11abf1203a96a73187feb4`, MIT licence
+Source: https://github.com/mguaylam/esphome-gea at commit `ef16751da77f88fdab11abf1203a96a73187feb4`, MIT license
 (see `LICENSE` in this folder, copyright (c) 2024 mguaylam). Copied here on 2026-11-22 so that every Dryer Link build
 uses exactly this revision plus the additions below. Not copied: the upstream repository's `erd_table.h`,
 `gea2_erds_fork.txt`, docs, device examples and tests.

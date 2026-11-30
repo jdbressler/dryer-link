@@ -4,6 +4,8 @@
   release.py version                   print the version in dryer-link.yaml
   release.py site BUILD_DIR OUT_DIR    check the built firmware and lay out what GitHub Pages serves:
                                        OUT_DIR/firmware/manifest.json, OUT_DIR/firmware/dryer-link-<version>.ota.bin
+                                       --summary "one line on what is new": written for the owner, who reads it
+                                       on the status page next to the newer version
   release.py verify [MANIFEST_URL] [--version V] [--wait SECONDS]
                                        fetch the manifest and the firmware the way a module does and check them;
                                        without an address, the one the firmware is built with (dryer-link.yaml)
@@ -75,8 +77,20 @@ def smallest_app_partition(table: bytes) -> int | None:
     return min(sizes) if sizes else None
 
 
-def site(build_dir: Path, out_dir: Path, repo: str) -> int:
+def summary_line(text: str, ver: str) -> str:
+    """What the owner reads next to the newer version. Without one, the manifest carries the release's name and the
+    status page adds no line."""
+    text = " ".join(text.split())
+    if not text:
+        return f"Dryer Link {ver}"
+    if len(text) > 200 or not text.isprintable():
+        raise SystemExit("The summary is one line of at most 200 characters.")  # pages show the first 256 at most
+    return text
+
+
+def site(build_dir: Path, out_dir: Path, repo: str, summary: str = "") -> int:
     ver = version()
+    summary = summary_line(summary, ver)
     image = (build_dir / "build" / "firmware.ota.bin").read_bytes()
     table = (build_dir / "build" / "partition_table" / "partition-table.bin").read_bytes()
     bad = check_image(image, ver, smallest_app_partition(table))
@@ -96,7 +110,7 @@ def site(build_dir: Path, out_dir: Path, repo: str) -> int:
                 "ota": {
                     "path": name,  # relative: a module resolves it against the manifest's own address
                     "md5": hashlib.md5(image).hexdigest(),
-                    "summary": f"Dryer Link {ver}",
+                    "summary": summary,
                     "release_url": f"https://github.com/{repo}/releases/tag/v{ver}",
                 },
             }
@@ -189,6 +203,7 @@ def main() -> int:
     p.add_argument("build_dir", type=Path)
     p.add_argument("out_dir", type=Path)
     p.add_argument("--repo", required=True, help="owner/name on GitHub")
+    p.add_argument("--summary", default="", help="one line on what is new, for the owner")
     p = sub.add_parser("verify")
     p.add_argument("url", nargs="?")
     p.add_argument("--version", dest="want")
@@ -198,7 +213,7 @@ def main() -> int:
         print(version())
         return 0
     if args.cmd == "site":
-        return site(args.build_dir, args.out_dir, args.repo)
+        return site(args.build_dir, args.out_dir, args.repo, args.summary)
     return verify(args.url or update_address(), args.want, args.wait)
 
 

@@ -5,7 +5,8 @@ It has not yet run on a module or against a real dryer. "Dryer Link" is a placeh
 
 ## Decisions (made by the owner)
 - Cover both of GE's bus languages on the OnionStraws Rev 2.2 mod1 board: the older one (GEA2) and the newer one (GEA3).
-- First boot opens the module's own hotspot. What appears is the walkthrough, not ESPHome's stock Wi-Fi page.
+- First boot opens the module's own network, its setup Wi-Fi (`hotspot` in the code and in the status JSON). What
+  appears is the walkthrough, not ESPHome's stock Wi-Fi page.
 - Learning is the quick check. The full scan is under Help, with its duration stated.
 - Nothing hands-on has to be passed. After the check the door's reading is live, for the owner to try.
 - The walkthrough has four named steps, and joining Wi-Fi is the last tap.
@@ -77,7 +78,7 @@ next restart.
   after it gets onto Wi-Fi. During first setup that is after the walkthrough has finished.
 - A learned module that finds a different model, or the same dryer on the other bus, learns again on its own (quick
   check) and restarts once.
-- A module that was never learned and has no hotspot up (nobody can be at the page) does the quick check on its own.
+- A module that was never learned and has no setup Wi-Fi up (nobody can be at the page) does the quick check on its own.
 - Value tables come from GE's public definitions plus values seen on a GTD65GBSJ3WS. A value that is not listed shows
   as its number.
 - A dryer that has both forms of Extended Tumble (0x201B and 0x2053) shows two switches for the same option in Home
@@ -87,14 +88,14 @@ next restart.
 - Door: 0x2012 is read every 0.4 s. Open seen, then closed seen, passes. Nothing within 45 s is "no change seen".
   Leaving a watch that ended that way for anything but another door watch hides the door entity: a door that never
   reports would otherwise read "closed" forever.
-- The page starts the door watch by itself when the check is finished and shows the reading. "Leave the door out"
+- The page starts the door watch by itself when the check is finished and shows the reading. "Hide the door reading"
   stops the watch from that state, which hides the door. "Continue" must not: the owner may never have tried. So
   the page starts the watch once more before stopping it. "Watch again" followed by a door that moves shows the
   door again.
 - Power: 0x2000 is read every 0.4 s; any change from its first value passes. The page no longer uses it.
 
 ## What the module serves
-On the hotspot every address returns the walkthrough (that is what makes phones open it). The page's API:
+On the setup Wi-Fi every address returns the walkthrough (that is what makes phones open it). The page's API:
 
 - `GET /dl/status` JSON: `name`, `fw`, `hotspot`, `secured` (the owner has chosen a password), `login` (the status
   page asks for it), `bus {state: searching|found|none|unsupported, lang: classic|new, address}`,
@@ -107,7 +108,7 @@ On the hotspot every address returns the walkthrough (that is what makes phones 
 - `GET /dl/report` plain text for support
 - `GET /wifisave?ssid=&psk=` and ESPHome's own `GET /config.json` (network list)
 
-On the hotspot all of that is served, and nothing asks for a login: being on that network is the key.
+On the setup Wi-Fi all of that is served, and nothing asks for a login: being on that network is the key.
 
 On the home network the module serves, of its own:
 
@@ -132,9 +133,10 @@ Two rules apply to the module's own addresses on the home network, before anythi
 2. If the owner has chosen a password and the build has `status_page_login`, the request must carry the login
    (`admin` and that password, HTTP Digest); otherwise the answer is 401, which makes a browser ask for it.
 
-The status page reloads itself after the password is set or removed, so that the browser asks for the new one.
+After a password is saved the status page says what the browser is about to ask for (the user name `admin` and
+that password), then reloads itself so that the browser does ask. After one is removed it reloads at once.
 
-When the module joins Wi-Fi, ESPHome shuts the hotspot at once, and phones close the page when the network goes.
+When the module joins the home Wi-Fi, ESPHome shuts the setup Wi-Fi at once, and phones close the page when the network goes.
 So everything the owner needs afterwards is on the screen before the tap that joins ("One tap left"). A page that
 is still open treats five failed requests in a row while joining as the normal ending ("You should be connected")
 and says how to confirm it. A failed join brings back the Wi-Fi password screen with the password still in the box.
@@ -155,40 +157,40 @@ What is protected, and by what:
 
 | Surface | Release build | Protection |
 |---------|---------------|------------|
-| Setup hotspot | up until the module is on Wi-Fi, at most 30 minutes after a start | none out of the box; WPA2 once the owner has chosen a password |
-| Walkthrough and its `/dl/` commands | hotspot only | being within Wi-Fi range during setup; the hotspot's password once there is one |
+| Setup Wi-Fi | up until the module is on Wi-Fi, at most 30 minutes after a start | none out of the box; WPA2 once the owner has chosen a password |
+| Walkthrough and its `/dl/` commands | setup Wi-Fi only | being within Wi-Fi range during setup; the setup Wi-Fi's password once there is one |
 | Status page, `/dl/status`, `/dl/report`, ESPHome's web addresses (port 80) | home network | none out of the box; digest login, user `admin`, once the owner has chosen a password. Another website's page is refused either way |
-| `/dl/password` (port 80) | hotspot and home network | on the home network: the login as above, and the header only the module's own pages send |
+| `/dl/password` (port 80) | setup Wi-Fi and home network | on the home network: the login as above, and the header only the module's own pages send |
 | Home Assistant API (port 6053) | home network | ESPHome: the first client within 30 minutes of a start sets the key; encrypted afterwards |
 | Firmware over the network | not possible to push | the module fetches from one HTTPS address, checks the certificate and the checksum |
 | Serial header J2 | physical access | none; whoever can open the module owns it |
 
 - **The owner's password.** No module has one when it is made, and `flash.sh` writes nothing but the firmware. The
   owner may choose one on the walkthrough's last screen: 8 to 63 printable characters without spaces, because it
-  is also the hotspot's WPA2 password. It is stored with the module's other settings (ESPHome preferences: four
+  is also the setup Wi-Fi's WPA2 password. It is stored with the module's other settings (ESPHome preferences: four
   marker bytes, then the text), so firmware updates keep it and the five-restart reset clears it, which is the way
-  out of a forgotten one. The firmware reads it at start-up, before Wi-Fi starts, sets it as the hotspot's
+  out of a forgotten one. The firmware reads it at start-up, before Wi-Fi starts, sets it as the setup Wi-Fi's
   password and replaces the placeholder login of the status page with it. A stored value that does not pass the
-  same check counts as "no password". When it is chosen, the status page asks for it at once; the hotspot the
+  same check counts as "no password". When it is chosen, the status page asks for it at once; the setup Wi-Fi the
   owner is on is left as it is, because changing it would cut off their phone, and takes it at the next start.
 - **Why none out of the box.** A password of its own for every module has to be printed and handed over with it,
   which was not wanted. One password shared by every module would be in this public repository, would encrypt
   nothing against anyone who looked it up, and is the kind of default that the UK's product security rules (in
   force since April 2024) do not allow. So the honest state of a new module is "open". What that leaves open: while the
-  hotspot is up (until the module is on Wi-Fi, at most 30 minutes after a start), anyone within Wi-Fi range of the
+  setup Wi-Fi is up (until the module is on Wi-Fi, at most 30 minutes after a start), anyone within Wi-Fi range of the
   dryer can join it, use the walkthrough, including choosing the password, and listen to the home Wi-Fi password
   as it is typed in. And until the owner chooses a password, anyone on the home network can open the status page
   and use its controls.
 - **Changing it later** is done on the status page, which asks for the current one first if there is one. The
-  address that does it is a plain GET, as on the hotspot, so on the home network it also requires the header
+  address that does it is a plain GET, as on the setup Wi-Fi, so on the home network it also requires the header
   `X-Dryer-Link`. A picture or a link on any website can make the owner's browser fetch an address, but cannot add
   a header; a script from another site can only add one if the module agrees to it in advance, and the module
   answers no such request. The new password travels in the address of a plain web request over the home Wi-Fi,
-  which is how the Wi-Fi's own password reaches the module on the hotspot too.
+  which is how the Wi-Fi's own password reaches the module on the setup Wi-Fi too.
 - **No secrets in the firmware.** The configuration's `web_server: auth:` carries a placeholder only to compile the
   login in; it never applies, because the firmware overwrites or clears it before the network is up.
-- **The password is never served** by the status JSON or the report. ESPHome logs the hotspot's password once when
-  the hotspot starts; the log is reachable only through the module's web addresses (behind that password) and Home
+- **The password is never served** by the status JSON or the report. ESPHome logs the setup Wi-Fi's password once when
+  the setup Wi-Fi starts; the log is reachable only through the module's web addresses (behind that password) and Home
   Assistant. In the test build those have no login, so there the log is open to the home network.
 - **Updates are not signed.** Trust is the TLS certificate of the update address plus the checksum in the manifest
   fetched from the same address. Whoever controls this repository's GitHub Pages controls every module. Mitigation:
@@ -225,6 +227,10 @@ connects to the module, not the other way round. GitHub Pages gives a repository
 - `dryer_link` looks every 5 minutes: if a version is offered, the module is on Wi-Fi, nobody is in setup, nothing
   is being learned or checked, and the dryer is not running, paused or in a delayed start, it installs. The module
   restarts into the new version.
+- A release can carry one line on what is new, written for the owner (the manifest's `summary`, typed when the
+  release is published). The status page shows it with the newer version; without one it shows no line. A release
+  that arrives while the page is open is shown without its line and its "Release notes" link until the page loads
+  again, because ESPHome sends those two only when a page connects.
 - The download is checked against the manifest's md5 before it is used. A new version that fails to start is rolled
   back by the bootloader (ESPHome marks a version good after one minute of running).
 - Brake: before each try the module records, in flash, the offered firmware's checksum and a count. While the same

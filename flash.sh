@@ -42,7 +42,7 @@ while true; do
   if "$PY" tools/flash_module.py "$BUILD" $KEEP; then
     N=$((N + 1))
     echo "Unplug the adapter and take the header out. Do not run the module from the adapter: the adapter"
-    echo "cannot power its Wi-Fi. Plugged into a dryer, the module opens its setup network within half a minute."
+    echo "cannot power its Wi-Fi. Plugged into a dryer, the module opens its setup Wi-Fi within half a minute."
   else
     echo "That module did not flash. Check the wiring (swap TX and RX if it never connects) and try it again."
   fi

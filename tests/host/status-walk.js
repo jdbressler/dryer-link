@@ -35,7 +35,8 @@ const ok = (c, what, got) => { checks++; if (!c) { failed++; console.log('  FAIL
   ok(/Extended Tumble/.test(await T(p, '#ctl')) && (await p.locator('[data-act=stop]').count()) === 1, 'controls: Extended Tumble and Stop');
   ok(/cannot start/.test(await T(p, '#ctl')), 'says it cannot start a cycle');
   ok(/0\.2\.0 → 0\.2\.1/.test(await T(p, '#upd')) && (await p.locator('[data-act=install]').count()) === 1, 'update card with both versions and Install', await T(p, '#upd'));
-  ok(/Answering/.test(await T(p, '#mod')) && /Wi-Fi\s*Good/.test(await T(p, '#mod')) && /3 h 41 min/.test(await T(p, '#mod')), 'module facts in plain words', await T(p, '#mod'));
+  ok(/Rejoins your Wi-Fi sooner/.test(await T(p, '#upd')) && /Release notes/.test(await T(p, '#upd')) && /the dryer keeps running/.test(await T(p, '#upd')), 'and what is in it, in the release\'s own words', await T(p, '#upd'));
+  ok(/Answering/.test(await T(p, '#mod')) && /Wi-Fi\s*Good/.test(await T(p, '#mod')) && /Since last restart\s*3 h 41 min/.test(await T(p, '#mod')), 'module facts in plain words', await T(p, '#mod'));
   ok(/None\. Anyone on your Wi-Fi/.test(await T(p, '#own')), 'password: none, and what that means');
   ok(/dryer-link-3fa2c4\.local · 192\.168\.1\.57/.test(await T(p, '#foot')), 'address at the foot');
   const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -58,6 +59,7 @@ const ok = (c, what, got) => { checks++; if (!c) { failed++; console.log('  FAIL
   await p.click('[data-act=stop]');
   ok((await T(p, '#sheetTitle')) === 'Stop the dryer?', 'asks first');
   ok(/cannot start a cycle/.test(await T(p, '#sheetBody')), 'says it cannot be started again from here');
+  ok(/Stop the dryer\s*Don't stop$/.test((await T(p, '#sheetBody .stack')).trim()), 'both buttons say what they do', await T(p, '#sheetBody .stack'));
   await p.keyboard.press('Escape');
   ok(await p.locator('#sheet').isHidden() && await p.evaluate(() => document.activeElement.dataset.act === 'stop'), 'Escape closes it and focus goes back to Stop');
   await p.click('[data-act=stop]'); await p.click('[data-act=stopgo]');
@@ -84,7 +86,7 @@ const ok = (c, what, got) => { checks++; if (!c) { failed++; console.log('  FAIL
   ok(await p.locator('[data-act=eton]').isDisabled(), 'a dryer that is not answering cannot be switched');
   await p.screenshot({ path: shot('4_silent') });
   await sc(p, 'newer');
-  ok(/blocked vent/.test(await T(p, '#now .alert')) && /Dryness\s*More Dry/.test(await T(p, '#facts')) && /Heat\s*Medium/.test(await T(p, '#facts')), 'a dryer with more to report shows more', await T(p, '#facts'));
+  ok(/blocked vent\. Clean the lint filter and check the vent duct/.test(await T(p, '#now .alert')) && /Dryness\s*More Dry/.test(await T(p, '#facts')) && /Heat\s*Medium/.test(await T(p, '#facts')), 'a dryer with more to report shows more', await T(p, '#facts'));
   await p.click('[data-act=eton]'); await p.waitForFunction(() => document.querySelector('[data-act=eton]').getAttribute('aria-pressed') === 'true', null, { timeout: 3000 });
   ok(true, 'Extended Tumble works under its other name on newer dryers');
 
@@ -125,13 +127,16 @@ const ok = (c, what, got) => { checks++; if (!c) { failed++; console.log('  FAIL
   ok(/without spaces/.test(await T(p, '#ownerr')), 'spaces: says so');
   await p.fill('#ownpw', 'maple-syrup-42'); await p.keyboard.press('Enter');
   await p.waitForFunction(() => /Set\. This page asks for it/.test(document.querySelector('#own').textContent), null, { timeout: 3000 });
-  ok(await p.locator('#sheet').isHidden() && (await T(p, '[data-act=own]')) === 'Change', 'saved: the row says Set');
+  ok((await T(p, '#sheetTitle')) === 'Password saved' && /user name is admin/.test(await T(p, '#sheetBody')), 'saved: says what the browser will ask for', await T(p, '#sheetBody'));
+  await p.click('#sheetBody .stack button');
+  ok(await p.locator('#sheet').isHidden() && (await T(p, '[data-act=own]')) === 'Change', 'and the row says Set');
   await p.click('[data-act=own]'); ok((await T(p, '#sheetTitle')) === 'Your password' && (await p.locator('[data-act=ownnone]').count()) === 1, 'can be changed or removed');
   await p.click('[data-act=ownnone]'); await p.waitForFunction(() => /None\./.test(document.querySelector('#own').textContent), null, { timeout: 3000 }); ok(true, 'removed');
 
   console.log('9. help: report, log, restart');
   await p.click('#help');
-  ok(/Nothing here can start your dryer/.test(await T(p, '#sheetBody')) && /five times in a row/.test(await T(p, '#sheetBody')), 'help says what cannot happen and how to start over');
+  ok(/Nothing here can start your dryer/.test(await T(p, '#sheetBody')) && /Change Wi-Fi or erase everything\. Unplug Dryer Link's cable .* five times in a row/.test(await T(p, '#sheetBody')), 'help says what cannot happen and how to start over', await T(p, '#sheetBody'));
+  ok(!/\bmodule\b/i.test(await p.evaluate(() => document.querySelector('#wrap').innerText + document.querySelector('#sheetBody').innerText)), 'the owner reads one name for the device: Dryer Link');
   await p.click('[data-act=copy]'); await p.waitForTimeout(500);
   ok(/Report copied/.test(await T(p, '#sheetBody')) || /Dryer Link report/.test(await p.locator('#rep').textContent()), 'report copied, or shown to copy by hand');
   await p.click('[data-act=log]');

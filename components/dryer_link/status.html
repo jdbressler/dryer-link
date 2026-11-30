@@ -273,7 +273,7 @@ function simApi(h) {
   const bin = (name, value, cat) => ent('binary_sensor', name, {value, state: value ? 'ON' : 'OFF'}, {entity_category: cat || 0});
   const find = (id) => ents.find((e) => e.id === id);
   const set = (id, value, state) => { const e = find(id); if (!e) return; e.value = value; e.state = state != null ? state : e.domain === 'sensor' ? value + (e.uom ? ' ' + e.uom : '') : typeof value === 'boolean' ? (value ? 'ON' : 'OFF') : value; if (!gone) h.state({id: e.id, value: e.value, state: e.state}); };
-  const upd = () => ent('update', 'Firmware', {value: o.update ? '0.2.1' : fw, state: o.update ? 'UPDATE AVAILABLE' : 'NO UPDATE'}, {current_version: fw, title: 'Dryer Link', summary: 'Dryer Link 0.2.1', release_url: 'https://github.com/jdbressler/dryer-link/releases'});
+  const upd = () => ent('update', 'Firmware', {value: o.update ? '0.2.1' : fw, state: o.update ? 'UPDATE AVAILABLE' : 'NO UPDATE'}, {current_version: fw, title: 'Dryer Link', summary: 'Rejoins your Wi-Fi sooner after the router restarts.', release_url: 'https://github.com/jdbressler/dryer-link/releases'});
   const config = () => ({title: 'Dryer Link 3fa2c4', comment: `Dryer Link ${fw} on OnionStraws Rev 2.2 mod1`, ota: false, log: true, lang: 'en', uptime: up});
   function build() {
     const k = o.scenario, newer = k === 'newer';
@@ -336,9 +336,9 @@ function dryer() {
   let big, word = true, lead;
   if (kind === 'silent') { big = 'No answer from the dryer'; lead = 'Dryer Link is on your Wi-Fi, but the dryer isn\'t answering it. Check that the cable is clicked in at both ends.'; }
   else if (kind === 'running') { if (left > 0) { big = `${dur(left)} <span>left</span>`; word = false; } else big = 'Running'; lead = bits; }
-  else if (kind === 'paused') { big = 'Paused'; lead = (door ? 'The door is open. Close it and press Start on the dryer to carry on.' : 'Press Start on the dryer to carry on.') + (left > 0 ? ` ${dur(left)} left.` : ''); }
+  else if (kind === 'paused') { big = 'Paused'; lead = (door ? 'The door is open. Close it and press Start on the dryer to continue.' : 'Press Start on the dryer to continue.') + (left > 0 ? ` ${dur(left)} left.` : ''); }
   else if (kind === 'delay') { if (delay > 0) { big = `Starts in ${dur(delay)}`; } else big = st === 'Delay Pause' ? 'Delayed start, paused' : 'Waiting to start'; lead = ['Delayed start', text('Cycle')].filter(Boolean).join(' · '); }
-  else if (kind === 'done') { big = 'Done'; lead = 'The cycle has finished.' + (ph === 'Extended Tumble' ? ' Still tumbling without heat, so clothes crease less.' : ''); }
+  else if (kind === 'done') { big = 'Done'; lead = 'The cycle has finished.' + (ph === 'Extended Tumble' ? ' Still tumbling without heat, so clothes wrinkle less.' : ''); }
   else if (kind === 'idle') { big = 'Not running'; lead = 'The dryer is idle.'; }
   else if (kind === 'other') { big = esc(st); lead = bits; }
   else { big = 'Connected'; lead = 'This dryer doesn\'t report what it is doing.'; }
@@ -367,7 +367,7 @@ function paint() {
   else {
     const stopping = S.busy.stop && d.canStop;
     const trouble = [];
-    if (flag('Blocked Vent')) trouble.push('The dryer reports a blocked vent. Clothes take longer to dry until the vent is cleared.');
+    if (flag('Blocked Vent')) trouble.push('The dryer reports a blocked vent. Clean the lint filter and check the vent duct. Until it is cleared, clothes take longer to dry.');
     if (S.busy.stopFailed && d.canStop) trouble.push('The dryer didn\'t confirm the stop. Try again, or press the button on the dryer.');
     put('#now', `<div class="hd"><p class="over">Your dryer</p>${tag}</div>
       <h1 class="big${d.word ? ' word' : ''}">${d.big}</h1>
@@ -392,7 +392,7 @@ function paint() {
   const et = extended(), ctl = [];
   const usable = d.answering && live;                                /* a dryer that is not answering cannot be told anything */
   if (et && !wait) { const want = S.busy.et ? S.busy.et.on : !!et.value;
-    ctl.push(`<div class="opt"><div><b>Extended Tumble</b><span>No-heat tumbling after the cycle, so clothes crease less.</span></div>
+    ctl.push(`<div class="opt"><div><b>Extended Tumble</b><span>No-heat tumbling after the cycle, so clothes wrinkle less.</span></div>
       <div class="sw${S.busy.et ? ' busy' : ''}" role="group" aria-label="Extended Tumble"><button type="button" data-act="etoff" data-f="etoff" aria-pressed="${!want}"${usable ? '' : ' disabled'}>Off</button><button type="button" data-act="eton" data-f="eton" aria-pressed="${want}"${usable ? '' : ' disabled'}>On</button></div></div>`); }
   if (d.canStop && !wait) ctl.push(`<div class="pair${ctl.length ? ' rule' : ''}" style="padding-top:12px"><button class="btn sec" type="button" data-act="stop" data-f="stop" aria-haspopup="dialog"${S.busy.stop || !usable ? ' disabled' : ''}>Stop the dryer</button></div>`);
   put('#ctl', ctl.length ? `<div class="blk"><p class="over">Controls</p><section class="card${usable ? '' : ' stale'}">${ctl.join('')}</section>
@@ -402,24 +402,25 @@ function paint() {
   let upd = '';
   if (u && u.state === 'INSTALLING') upd = `<div class="blk"><p class="over">Software</p><div class="status" role="status" style="margin-top:12px"><span class="dotl" aria-hidden="true"></span><span>Installing ${esc(u.value)}</span></div><p class="fine" style="margin-top:8px">Dryer Link restarts when it is done. The dryer is not affected, and this page picks up again by itself.</p></div>`;
   else if (u && u.state === 'UPDATE AVAILABLE') upd = `<div class="blk"><p class="over">Software</p><section class="card"><div class="live"><div class="hd"><h2>A newer version is ready</h2><span class="tag">${esc(v)} → ${esc(u.value)}</span></div>
-      <p class="txt14">${S.own && S.own.auto_update ? 'It installs by itself once the dryer is not running. Or install it now:' : 'Install it when it suits you:'} Dryer Link restarts, and the dryer carries on.</p></div>
-      <div class="pair"><button class="btn sec" type="button" data-act="install" data-f="install"${S.busy.install || !live ? ' disabled' : ''}>Install now</button>${u.release_url ? `<a class="btn sec" href="${esc(u.release_url)}" target="_blank" rel="noopener" data-f="news">What's new</a>` : ''}</div></section></div>`;
+      ${u.summary && u.summary !== 'Dryer Link ' + u.value ? `<p class="txt14" style="color:var(--ink)">${esc(u.summary)}</p>` : ''}
+      <p class="txt14">${S.own && S.own.auto_update ? 'It installs by itself once the dryer is not running. Or install it now:' : 'Install it when it suits you:'} Dryer Link restarts, and the dryer keeps running.</p></div>
+      <div class="pair"><button class="btn sec" type="button" data-act="install" data-f="install"${S.busy.install || !live ? ' disabled' : ''}>Install now</button>${u.release_url ? `<a class="btn sec" href="${esc(u.release_url)}" target="_blank" rel="noopener" data-f="news">Release notes</a>` : ''}</div></section></div>`;
   put('#upd', upd);
   /* the module */
   const rssi = num('WiFi Signal'), upS = num('Uptime'), mrows = [];
   mrows.push(`<div class="row"><dt>Dryer</dt><dd>${d.answering ? '<i style="background:var(--yellow)" aria-hidden="true"></i>Answering' : '<i style="border:1.5px solid var(--bad)" aria-hidden="true"></i>Not answering'}</dd></div>`);
   if (rssi !== null) mrows.push(`<div class="row"><dt>Wi-Fi</dt><dd>${bars(rssi)}${['', 'Weak', 'Fair', 'Good', 'Strong'][strength(rssi)]}</dd></div>`);
-  if (upS !== null) mrows.push(`<div class="row"><dt>Running for</dt><dd>${since(upS)}</dd></div>`);
+  if (upS !== null) mrows.push(`<div class="row"><dt>Since last restart</dt><dd>${since(upS)}</dd></div>`);
   if (v) mrows.push(`<div class="row"><dt>Software</dt><dd>${esc(v)}${u && u.state === 'NO UPDATE' ? '<span style="color:var(--ink2);font-weight:400">up to date</span>' : ''}</dd></div>`);
-  put('#mod', wait ? '' : `<div class="blk"><p class="over">The module</p><dl class="card${live ? '' : ' stale'}">${mrows.join('')}</dl>
+  put('#mod', wait ? '' : `<div class="blk"><p class="over">Dryer Link</p><dl class="card${live ? '' : ' stale'}">${mrows.join('')}</dl>
     <button class="btn txt" type="button" data-act="details" data-f="details" aria-haspopup="dialog" style="margin-top:4px">All readings</button></div>`);
   /* the owner's password */
   const o = S.own;
-  put('#own', !o || wait ? '' : `<div class="opt box"><div><b>Dryer Link password</b><span>${o.secured ? (o.login ? 'Set. This page asks for it.' : 'Set, for the setup network. This build\'s page does not ask for it.') : 'None. Anyone on your Wi-Fi can open this page.'}</span></div><button type="button" data-act="own" data-f="own" aria-haspopup="dialog">${o.secured ? 'Change' : 'Add one'}</button></div>`);
+  put('#own', !o || wait ? '' : `<div class="opt box"><div><b>Dryer Link password</b><span>${o.secured ? (o.login ? 'Set. This page asks for it.' : 'Set, for the setup Wi-Fi. This build\'s page does not ask for it.') : 'None. Anyone on your Wi-Fi can open this page.'}</span></div><button type="button" data-act="own" data-f="own" aria-haspopup="dialog">${o.secured ? 'Change' : 'Add one'}</button></div>`);
   put('#foot', wait ? '' : esc([host(), text('IP Address')].filter(Boolean).join(' · ')));
   /* trouble with the connection itself */
   const b = $('#banner');
-  if (S.conn === 'lost') { b.textContent = 'Lost the connection to Dryer Link. This page keeps trying. If it stays like this, check that the module\'s green light is on.'; b.hidden = false; } else b.hidden = true;
+  if (S.conn === 'lost') { b.textContent = 'Lost the connection to Dryer Link. This page keeps trying. If it stays like this, check that the green light on Dryer Link is on.'; b.hidden = false; } else b.hidden = true;
   if (S.sheet === 'details') details(true);
 }
 let queued = 0;
@@ -431,7 +432,9 @@ const H = {
   ping(c) { S.seen = Date.now(); if (c.title !== undefined) { S.cfg = c; if (S.conn !== 'live') { S.conn = 'live'; S.busy = {}; api.own().then((o) => { S.own = o; repaint(); }); } } else if (S.conn === 'lost') S.conn = 'live'; repaint(); },
   state(e) {
     S.seen = Date.now(); if (S.conn === 'lost') S.conn = 'live';
-    S.ents[e.id] = Object.assign(S.ents[e.id] || {}, e);
+    const was = S.ents[e.id];
+    if (e.id === 'update/Firmware' && was && was.value !== e.value && e.summary === undefined) { delete was.summary; delete was.release_url; }   /* those were the version before's */
+    S.ents[e.id] = Object.assign(was || {}, e);
     if (e.id.indexOf('switch/') === 0 && S.busy.et) delete S.busy.et;
     if (e.id === 'text_sensor/State') { delete S.busy.stop; delete S.busy.stopFailed; }
     repaint();
@@ -450,7 +453,9 @@ setInterval(() => {
 let lastFocus = null;
 function sheet(html, focus, kind) {
   const s = $('#sheet');
-  if (!html) { S.sheet = ''; if (!s.hidden) { s.hidden = true; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); } return; }
+  if (!html) { const was = S.sheet; S.sheet = ''; if (!s.hidden) { s.hidden = true; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); }
+    if (was === 'saved' && !DEMO) location.reload();               /* so the browser asks for the new password */
+    return; }
   if (s.hidden) lastFocus = document.activeElement;
   S.sheet = kind || ''; $('#sheetBody').innerHTML = html; s.hidden = false; const f = $(focus || '#sheetBody button'); if (f) f.focus();
 }
@@ -460,7 +465,7 @@ function stopSheet() {
   sheet(`${shead('Stop the dryer?')}
     <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">The cycle ends now.</p>
     <p class="txt14" style="margin-top:10px">To run it again, press Start on the dryer. Dryer Link cannot start a cycle.</p>
-    <div class="stack" style="margin-top:22px"><button class="btn pri" type="button" data-act="stopgo">Stop the dryer</button><button class="btn txt" type="button" data-act="close">Keep it running</button></div>`, '[data-act=stopgo]');
+    <div class="stack" style="margin-top:22px"><button class="btn pri" type="button" data-act="stopgo">Stop the dryer</button><button class="btn txt" type="button" data-act="close">Don't stop</button></div>`, '[data-act=stopgo]');
 }
 function restartSheet() {
   sheet(`${shead('Restart Dryer Link?')}
@@ -472,19 +477,24 @@ function ownSheet(err, typed) {
   const has = !!(S.own && S.own.secured);
   sheet(`${shead(has ? 'Your password' : 'Add a password')}
     <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">Optional. Most homes don't need one.</p>
-    <p class="txt14" style="margin-top:10px">Without one, anyone on your Wi-Fi can open this page and use it. With one, this page asks for it, and so does Dryer Link's setup network if it ever opens again.</p>
+    <p class="txt14" style="margin-top:10px">Without one, anyone on your Wi-Fi can open this page and use it. With one, this page asks for it, and so does Dryer Link's setup Wi-Fi if it ever opens again.</p>
     <label for="ownpw">${has ? 'New password' : 'Password'}</label>
     <div class="field${err ? ' err' : ''}"><input id="ownpw" type="text" value="${esc(typed || '')}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="${err ? 'ownerr' : 'ownhelp'}"${err ? ' aria-invalid="true"' : ''}></div>
     ${err ? `<div class="alert" id="ownerr" role="alert">${ic.bang}<p>${err}</p></div>` : `<p class="fine" id="ownhelp" style="margin-top:8px">At least 8 characters, no spaces. The user name is admin.</p>`}
     <div class="stack" style="margin-top:18px"><button class="btn pri" type="button" data-act="ownsave">Save password</button>${has ? `<button class="btn txt" type="button" data-act="ownnone">Remove the password</button>` : ''}</div>
-    <p class="fine" style="margin-top:14px">Your browser will ask for it straight away. Forgot it one day? Unplug the module and plug it back in five times in a row, a few seconds apart. That clears everything, and you set it up again.</p>`, '#ownpw');
+    <p class="fine" style="margin-top:14px">Forgot it one day? Unplug Dryer Link and plug it back in five times in a row, a few seconds apart. That clears everything, and you set it up again.</p>`, '#ownpw');
+}
+function savedSheet() {                       /* closing it, by any of the ways a sheet closes, loads the page again: see sheet() */
+  sheet(`${shead('Password saved')}
+    <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">If your browser asks you to sign in, the user name is <b>admin</b> and the password is the one you just chose.</p>
+    <div class="stack" style="margin-top:22px"><button class="btn pri" type="button" data-act="close">Continue</button></div>`, '#sheetBody .stack button', 'saved');
 }
 /* every reading the module has, in plain words where the page knows it and under the module's own name where not */
 const KNOWN = {
   'text_sensor/Model': ['d', 'Model'], 'text_sensor/Serial Number': ['d', 'Serial number'], 'sensor/Cycles Run': ['d', 'Cycles run'],
   'text_sensor/Bus Address': ['c', 'Address on the dryer\'s cable'], 'sensor/Bus Checksum Errors': ['c', 'Damaged messages since the restart'], 'sensor/Bus Requests Unanswered': ['c', 'Questions the dryer left unanswered'],
   'sensor/WiFi Signal': ['m', 'Wi-Fi signal'], 'text_sensor/IP Address': ['m', 'Address on your network'], 'sensor/Module Temperature': ['m', 'Chip temperature'], 'sensor/Free Memory': ['m', 'Free memory'],
-  'sensor/Loop Time': ['m', 'Longest pause in its work'], 'text_sensor/Last Restart Reason': ['m', 'Why it last restarted'], 'sensor/Uptime': ['m', 'Running for']
+  'sensor/Loop Time': ['m', 'Longest pause in its work'], 'text_sensor/Last Restart Reason': ['m', 'Why it last restarted'], 'sensor/Uptime': ['m', 'Since last restart']
 };
 const SHOWN = ['text_sensor/State', 'text_sensor/Phase', 'text_sensor/Cycle', 'text_sensor/Cycle Type', 'text_sensor/Dryness Level', 'text_sensor/Heat Level', 'sensor/Remaining Time', 'sensor/Delay Remaining',
   'binary_sensor/Door', 'binary_sensor/Cycle Complete', 'binary_sensor/Bus Connected', 'binary_sensor/Damp Alert', 'binary_sensor/Blocked Vent'];
@@ -494,7 +504,7 @@ function details(again) {
   Object.keys(S.ents).sort().forEach((id) => { const e = S.ents[id], k = KNOWN[id];
     if (k) g[k[0]].push([k[1], show(e)]); else if (!SHOWN.includes(id) && !/^(button|switch|update)\//.test(id) && e.state != null) g.x.push([e.name || id, e.state]); });
   const part = (title, rows) => rows.length ? `<p class="grp">${title}</p>${rows.map((r) => `<div><dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd></div>`).join('')}` : '';
-  const html = `<dl class="info" style="margin-top:14px">${part('The dryer', g.d)}${part('The cable to the dryer', g.c)}${part('The module', g.m)}${part('Other readings from this dryer', g.x)}</dl>
+  const html = `<dl class="info" style="margin-top:14px">${part('The dryer', g.d)}${part('The cable to the dryer', g.c)}${part('Dryer Link', g.m)}${part('Other readings from this dryer', g.x)}</dl>
     <p class="fine" style="margin-top:18px">A damaged message now and then is normal: the cable is shared with the dryer's own traffic.</p>`;
   if (again) { const b = $('#detailbody'); if (b && b._h !== html) { b._h = html; b.innerHTML = html; } return; }
   sheet(`${shead('All readings')}<div id="detailbody">${html}</div>`, null, 'details');
@@ -510,11 +520,11 @@ function help() {
   sheet(`${shead('Help')}
     <p class="lead" style="font-size:16px;line-height:24px;margin-top:6px">Nothing here can start your dryer.</p>
     <div class="acts">${item('copy', 'Copy the report', 'Then paste it into a message to whoever supplied your Dryer Link.', ic.copy)}
-      ${item('log', 'Show the log', 'What the module is noting, as it happens.')}
+      ${item('log', 'Show the log', 'What Dryer Link is noting, as it happens.')}
       ${E('button', 'Restart') ? item('restart', 'Restart Dryer Link', 'Back in about half a minute. The dryer is not affected.') : ''}</div>
     <pre class="rep" id="rep" hidden style="user-select:all"></pre>
-    <p class="txt14" style="margin-top:18px"><b>New Wi-Fi, or starting over?</b> Unplug the module's cable and plug it back in five times in a row, a few seconds apart. It forgets everything and opens its setup network again.</p>
-    <dl class="info"><div><dt>Module</dt><dd>${esc(host())}</dd></div><div><dt>Software</dt><dd>${esc(version() || 'not known yet')}</dd></div><div><dt>Dryer</dt><dd>${esc(text('Model') || 'not known yet')}</dd></div></dl>`);
+    <p class="txt14" style="margin-top:18px"><b>Change Wi-Fi or erase everything.</b> Unplug Dryer Link's cable and plug it back in five times in a row, a few seconds apart. It forgets everything and opens its setup Wi-Fi again.</p>
+    <dl class="info"><div><dt>Address</dt><dd>${esc(host())}</dd></div><div><dt>Software</dt><dd>${esc(version() || 'not known yet')}</dd></div><div><dt>Dryer</dt><dd>${esc(text('Model') || 'not known yet')}</dd></div></dl>`);
 }
 
 /* ---------- what the buttons do ---------- */
@@ -540,10 +550,11 @@ async function act(a, t) {
     t.disabled = true;
     try { await api.password(pw); } catch (x) { return ownSheet('That didn\'t save. Check that this page is still connected and try again.', pw); }
     S.own = Object.assign({}, S.own, {secured: !!pw, login: !!pw}); lastFocus = null; sheet(); paint(); const b = $('[data-act=own]'); if (b) b.focus();
-    if (!DEMO) setTimeout(() => location.reload(), 700);          /* so the browser asks for the new password, or stops asking */
+    if (pw) savedSheet();
+    else if (!DEMO) setTimeout(() => location.reload(), 700);     /* so the browser stops asking */
   }
   else if (a === 'copy') { let r; try { r = await api.report(); } catch (x) { r = ''; } const box = $('#rep');
-    if (!r) { box.hidden = false; box.textContent = 'This module\'s software cannot make a report from this page.'; }
+    if (!r) { box.hidden = false; box.textContent = 'This version of Dryer Link cannot make a report from this page.'; }
     else if (!(await copy(r, t, 'Report copied'))) { box.hidden = false; box.textContent = r; } }
   else if (a === 'copylog') { if (!(await copy(S.logs.join('\n'), t, 'Copied'))) { const s = getSelection(), r = document.createRange(); r.selectNodeContents($('#logbox')); s.removeAllRanges(); s.addRange(r); } }
 }
@@ -568,7 +579,7 @@ if (DEMO) {
     $('#demo').innerHTML = `<div class="demo"><b>Preview only · pretend dryer</b>
     <div class="set">${Object.keys(sc).map((k) => `<button type="button" data-sc="${k}" aria-pressed="${api.opts.scenario === k}">${sc[k]}</button>`).join('')}</div>
     <b>A newer version is out</b><div class="set"><button type="button" data-up="1" aria-pressed="${api.opts.update}">Yes</button><button type="button" data-up="0" aria-pressed="${!api.opts.update}">No</button></div>
-    <b>The connection to the module</b><div class="set"><button type="button" data-drop="1">Lose it for a few seconds</button></div>
+    <b>The connection to Dryer Link</b><div class="set"><button type="button" data-drop="1">Lose it for a few seconds</button></div>
     <div class="wideonly"><b>Shown on</b><div class="set"><button type="button" data-view="phone" aria-pressed="${!wide}">A phone</button><button type="button" data-view="wide" aria-pressed="${wide}">A computer</button></div></div>
     <div>Time runs fast here: a minute of the cycle passes every four seconds. Nothing is behind the buttons.</div></div>`; };
   $('#demo').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return;
