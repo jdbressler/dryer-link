@@ -8,7 +8,8 @@ const path = require('path');
 
 const SPEED = 10;                      // module time runs this much faster than the clock
 const SHOTS = path.join(__dirname, 'build', 'shots');
-let port = 8100, failed = 0, checks = 0;
+const ABSENT = '["0x204D","0x2050","0x2003","0x2047","0x206F","0x2053"]';   // what a GTD65 does not have
+let port = 8200, failed = 0, checks = 0;
 
 function check(ok, what, detail) { checks++; if (!ok) { failed++; console.log('  FAILED: ' + what + (detail ? '\n     got: ' + detail : '')); } }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,12 +35,28 @@ async function withModule(dryer, fn, extra = []) {
     await browser.close(); sim.kill();
   }
 }
+// from the Found screen to the end of the check
+async function toChecked({ expectSees, tap }) {
+  await tap('Get started');
+  await expectSees('Found your dryer', 12000);
+  await tap('Check my dryer');
+  await expectSees('Check finished', 30000);
+}
+async function join({ page, expectSees, tap }, password) {
+  await expectSees('Choose your home Wi-Fi');
+  await page.getByRole('button', { name: /^Maple House, / }).click();
+  await page.locator('#psk').fill(password);
+  await tap('Next');
+  await expectSees('One tap left');
+  await tap('Join Maple House');
+}
 
 (async () => {
   fs.mkdirSync(SHOTS, { recursive: true });
 
   console.log('1. the whole walkthrough on a dryer like the GTD65');
-  await withModule('gtd65', async ({ page, base, sim, sees, expectSees, tap, shot }) => {
+  await withModule('gtd65', async (m) => {
+    const { page, base, sim, sees, expectSees, tap, shot } = m;
     await page.goto(base + '/hotspot-detect.html');           // what an iPhone asks for when it joins the hotspot
     await expectSees("Let's connect your dryer");
     check(!(await page.locator('#demo').innerText()).trim(), 'no "preview only" controls on the real module');
@@ -47,158 +64,192 @@ async function withModule(dryer, fn, extra = []) {
     await expectSees('Found your dryer');
     await expectSees('GTD65GBSJ3WS');
     await expectSees('Clothes Dryer');
+    check(!(await sees('Serial', 300)), 'the serial number stays off the screen');
     await shot('01_found');
-    await tap('Continue');
-    await expectSees("Now I'll learn your dryer");
-    await tap('Start the quick check');
-    await expectSees('Learning your dryer');
+    await tap('Check my dryer');
+    await expectSees('Reading what your dryer can report');
     await sleep(2500);
-    await shot('02_learning');
-    const pct = parseInt(await page.locator('.pct').innerText(), 10);
+    await shot('02_checking');
+    const pct = Number(await page.locator('#bar').getAttribute('aria-valuenow'));
     check(pct > 3 && pct < 60, 'progress is moving', String(pct));
-    check(/of 517/.test(await page.locator('.ring small').innerText()), 'progress counts real codes', await page.locator('.ring small').innerText());
-    await expectSees('Got it', 30000);
+    await expectSees('Check finished', 30000);
     await expectSees('What the dryer is doing');
     await expectSees('Extended Tumble');
     await expectSees("6 things this model doesn't have were left out");
-    await expectSees("5 codes I don't use yet");
     check(!(await sees('Dryness level', 300)), 'absent things are not listed');
-    await shot('03_learned');
-    await tap('Continue');
-    await expectSees('Open the dryer door');
+    // The page asks the module to watch the door; the reading follows the real door.
+    await expectSees('Open the dryer door and watch this change');
     await sim('door?open=1');
-    await expectSees('Now close it');
-    await shot('04_door_open');
+    await expectSees('Seen it open. Now close it.');
+    check((await page.locator('.pill').innerText()).trim() === 'Open', 'the door reading says Open');
+    await shot('03_door_open');
     await sim('door?open=0');
-    await expectSees('Door check passed');
-    await tap('Continue');
-    await expectSees('Press Power on the dryer');
-    await sim('state?v=1');
-    await expectSees('Power check passed');
-    await tap('Continue');
-    await expectSees('Connect to your Wi-Fi');
+    await expectSees('The door reports correctly.');
+    await shot('04_checked');
+    await tap('Continue to Wi-Fi');
+    await expectSees('Choose your home Wi-Fi');
     await expectSees('NETGEAR-5G-2241');
-    check((await page.locator('#nets li').count()) === 3, 'networks listed once each', String(await page.locator('#nets li').count()));
+    check((await page.locator('#nets button').count()) === 3, 'networks listed once each', String(await page.locator('#nets button').count()));
     await shot('05_wifi');
-    await page.locator('#nets li', { hasText: 'Maple House' }).first().click();
-    await expectSees('Enter the password for this network');
+    await page.getByRole('button', { name: /^Maple House, / }).click();
+    await expectSees('Password for');
     await page.locator('#psk').fill('short');
-    await tap('Connect');
-    check(await sees('Enter the password', 500), 'a password under 8 characters is not sent');
+    await tap('Next');
+    await expectSees('Wi-Fi passwords have at least 8 characters');
+    check(!(await sees('One tap left', 300)), 'a password under 8 characters goes no further');
     await page.locator('#psk').fill('wrongpass');
-    await tap('Connect');
-    await expectSees('Joining your Wi-Fi');
+    await tap('Next');
+    await expectSees('One tap left');
     await expectSees('dryer-link-3fa2c4');
-    await expectSees("That didn't work", 12000);
-    await shot('06_wrong_password');
-    await tap('Try the password again');
+    // Out of the box the module has no password. Choosing one is optional and takes effect at once.
+    await expectSees('None. Adding one is optional.');
+    let st = await (await fetch(base + '/dl/status')).json();
+    check(st.secured === false && st.login === false, 'no password out of the box', JSON.stringify({ secured: st.secured, login: st.login }));
+    await tap('Add one');
+    await page.locator('#own').fill('short');
+    await tap('Save password');
+    await expectSees('Use at least 8 characters.');
+    await page.locator('#own').fill('maple-leaf-99');
+    await tap('Save password');
+    await expectSees("Set. The module's own page asks for it.");
+    await sleep(300);
+    st = await (await fetch(base + '/dl/status')).json();
+    check(st.secured === true && st.login === true, 'the module took the password', JSON.stringify({ secured: st.secured, login: st.login }));
+    check(!JSON.stringify(st).includes('maple-leaf'), 'the password is not served back');
+    await shot('06_finish');
+    await tap('Join Maple House');
+    await expectSees('Joining Maple House');
+    await expectSees("didn't accept that password", 12000);
+    check((await page.locator('#psk').inputValue()) === 'wrongpass', 'the refused password is still in the box');
+    await shot('07_wrong_password');
     await page.locator('#psk').fill('the right one');
-    await tap('Connect');
+    await tap('Try again');
     // The module joins and closes its setup network, so the page can no longer reach it. That is the normal ending.
-    await expectSees('That should be it', 12000);
+    await expectSees('You should be connected', 12000);
     await expectSees('the green light on the module is on');
-    await expectSees('Sign in as admin with the password on the module');
-    await expectSees('http://dryer-link-3fa2c4.local');
+    await tap('Web browser');
+    await expectSees('Sign in as admin with the password you chose.');
+    await expectSees('dryer-link-3fa2c4.local');
     check(!(await sees('Lost the connection', 300)), 'no "lost the connection" warning on a successful join');
-    await shot('07_done');
+    await shot('08_done');
     await sleep(2500);                                        // the module restarts itself a few seconds after joining
     const info = await sim('info');
     check(info.boots === 2, 'the module restarted once after joining Wi-Fi', JSON.stringify(info));
-    check(JSON.stringify(info.hidden) === '["0x204D","0x2050","0x2003","0x2047","0x206F","0x2053"]', 'exactly the absent features are hidden', JSON.stringify(info.hidden));
+    check(JSON.stringify(info.hidden) === ABSENT, 'exactly the absent features are hidden', JSON.stringify(info.hidden));
     check(info.writes === 1 && info.faults === 0, 'one write (the Extended Tumble check), no faults', JSON.stringify(info));
     check(info.hotspot === false, 'hotspot is gone');
-    // The release build serves nothing of its own on the home network.
     for (const p of ['/setup', '/dl/status', '/dl/report', '/dl/learn?mode=full'])
       check((await fetch(base + p)).status === 404, 'not served on the home network: ' + p);
-  }, ['--label', 'kq7m-x2hd-9pwc']);
+  });
 
-  console.log('1b. the same on a test build (walkthrough also on the home network, no label)');
-  await withModule('gtd65', async ({ page, base, sim, sees, expectSees, tap, shot }) => {
+  console.log('1b. a test build, and an owner who never touches the door');
+  await withModule('gtd65', async (m) => {
+    const { page, base, sim, sees, expectSees, tap } = m;
     await page.goto(base + '/');
-    await tap('Get started');
-    await expectSees('Found your dryer');
-    await tap('Continue');
-    await tap('Start the quick check');
-    await expectSees('Got it', 30000);
-    await tap('Continue');
-    await tap('Skip this check');
-    await expectSees('Press Power on the dryer');
-    await tap('Skip this check');
-    await expectSees('Connect to your Wi-Fi');
-    await page.locator('#nets li', { hasText: 'Maple House' }).first().click();
-    await page.locator('#psk').fill('the right one');
-    await tap('Connect');
-    await expectSees("You're all set", 12000);                // in this pretend set-up the page can still reach the module
+    await toChecked(m);
+    await tap('Continue to Wi-Fi');                           // straight on: not trying the door must not hide it
+    await join(m, 'the right one');
+    await expectSees("You're connected", 12000);              // in this pretend set-up the page can still reach the module
+    await tap('Web browser');
     check(!(await sees('Sign in as', 300)), 'no sign-in hint when the status page has no login');
     await sleep(2500);
     const info = await sim('info');
     check(info.boots === 2 && info.hotspot === false, 'restarted once, hotspot gone', JSON.stringify(info));
+    check(JSON.stringify(info.hidden) === ABSENT, 'the door is still shown', JSON.stringify(info.hidden));
     const report = await (await fetch(base + '/dl/report')).text();
     check(/model: GTD65GBSJ3WS/.test(report) && /learned: yes, quick check/.test(report), 'report is there after the restart', report.slice(0, 200));
-    // Opening the page again later lands on the result, not on the welcome screen.
-    await page.goto(base + '/setup');
-    await expectSees('Got it');
+    await page.goto(base + '/setup');                         // opening the page again later lands on the result
+    await expectSees('Check finished');
+  }, ['--test-build']);
+
+  console.log('1c. the watch runs out untouched, the owner carries on: the door stays');
+  await withModule('gtd65', async (m) => {
+    const { base, sim, expectSees, tap } = m;
+    await m.page.goto(base + '/');
+    await toChecked(m);
+    await expectSees('No change seen', 12000);                // 45 s of module time
+    await m.shot('01_no_change');
+    await tap('Continue to Wi-Fi');
+    await join(m, 'the right one');
+    await expectSees("You're connected", 12000);
+    await sleep(2500);
+    const info = await sim('info');
+    check(JSON.stringify(info.hidden) === ABSENT, 'not trying the door does not hide it', JSON.stringify(info.hidden));
+  }, ['--test-build']);
+
+  console.log('1d. "Leave the door out" hides it, and watching again brings it back');
+  await withModule('gtd65', async (m) => {
+    const { base, sim, expectSees, tap } = m;
+    await m.page.goto(base + '/');
+    await toChecked(m);
+    await expectSees('No change seen', 12000);
+    await tap('Leave the door out');
+    await expectSees('Door left out');
+    let report = await (await fetch(base + '/dl/report')).text();
+    check(/door check: no movement seen, door hidden/.test(report), 'the module has marked the door as not reporting', (report.match(/door check.*/) || [''])[0]);
+    await tap('Watch the door again');
+    await expectSees('Open the dryer door and watch this change');
+    await sim('door?open=1');
+    await expectSees('Seen it open. Now close it.');
+    await sim('door?open=0');
+    await expectSees('The door reports correctly.');
+    report = await (await fetch(base + '/dl/report')).text();
+    check(/door check: passed or not run/.test(report), 'a door that then moves is shown again', (report.match(/door check.*/) || [''])[0]);
   }, ['--test-build']);
 
   console.log('2. no dryer on the cable, then it is plugged in');
-  await withModule('none', async ({ page, base, sim, sees, expectSees, tap, shot }) => {
+  await withModule('none', async ({ page, base, sim, expectSees, tap, shot }) => {
     await page.goto(base + '/');
     await tap('Get started');
-    await expectSees("I can't hear the dryer yet", 12000);
+    await expectSees('No answer from the dryer yet', 12000);
     await shot('01_not_found');
     await page.locator('#help').click();
-    await expectSees('Connect the module to Wi-Fi anyway');
+    await expectSees('Join Wi-Fi without a dryer');
     await page.getByRole('button', { name: 'Copy the report' }).click();
     await sleep(600);
     await shot('02_help');
     await tap('Close');
     await sim('cable?in=1');
     await expectSees('Found your dryer', 12000);               // without tapping anything
-    await tap('Continue');
-    await tap('Start the quick check');
-    await expectSees('Learning your dryer');
+    await tap('Check my dryer');
+    await expectSees('Reading what your dryer can report');
     await sleep(1500);
     await page.reload();                                      // the phone closed the page; it is opened again
-    await expectSees('Learning your dryer');
-    check(parseInt(await page.locator('.pct').innerText(), 10) > 5, 'a reopened page shows the check already running');
+    await expectSees('Reading what your dryer can report');
+    check(Number(await page.locator('#bar').getAttribute('aria-valuenow')) > 5, 'a reopened page shows the check already running');
     await sim('cable?in=0');                                  // and now the cable falls out
-    await expectSees("I can't hear the dryer yet", 20000);
+    await expectSees('No answer from the dryer yet', 20000);
     const st = await (await fetch(base + '/dl/status')).json();
     check(st.learn.state === 'idle', 'the interrupted check left nothing behind', JSON.stringify(st.learn));
-    // Help offers a way onto Wi-Fi anyway.
     await page.locator('#help').click();
-    await tap('Connect the module to Wi-Fi anyway');
-    await expectSees('Connect to your Wi-Fi');
+    await tap('Join Wi-Fi without a dryer');
+    await expectSees('Choose your home Wi-Fi');
   });
 
   console.log('3. a washer');
   await withModule('washer', async ({ page, base, expectSees, tap, shot }) => {
     await page.goto(base + '/');
     await tap('Get started');
-    await expectSees("This isn't a dryer I know");
-    await expectSees('Clothes Washer');
+    await expectSees("Dryer Link doesn't know this appliance");
+    await expectSees('clothes washer');
     await shot('01_washer');
   });
 
-  console.log('4. a dryer that speaks the new language');
-  await withModule('new', async ({ page, base, sim, sees, expectSees, tap, shot }) => {
+  console.log('4. a dryer that speaks the new language, and the full scan from Help');
+  await withModule('new', async ({ page, base, sees, expectSees, tap, shot }) => {
     await page.goto(base + '/');
     await tap('Get started');
     await expectSees('Found your dryer', 12000);
     await expectSees('PTD60GBSRWS');
-    await tap('Continue');
-    await tap('Do a full scan instead');
-    await expectSees('about 12 minutes');
-    await shot('01_full_sheet');
-    await tap('Start the full scan');
-    await expectSees('Got it', 30000);
+    await page.locator('#help').click();
+    await expectSees('About 12 minutes');
+    await shot('01_help_full_scan');
+    await tap('Run the full scan');
+    await expectSees('Full scan in progress');
+    await expectSees('Check finished', 40000);
     check(!(await sees('Extended Tumble', 300)), 'a control this dryer lacks is not offered');
-    await tap('Continue');
-    await expectSees('Open the dryer door');
-    await tap('Skip this check');
-    await expectSees('Press Power on the dryer');
-    await tap('Skip this check');
-    await expectSees('Connect to your Wi-Fi');
+    await tap('Continue to Wi-Fi');
+    await expectSees('Choose your home Wi-Fi');
   });
 
   console.log(checks + ' checks, ' + failed + ' failed');

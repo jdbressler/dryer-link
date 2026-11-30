@@ -6,8 +6,9 @@ It has not yet run on a module or against a real dryer. "Dryer Link" is a placeh
 ## Decisions (made by the owner)
 - Cover both of GE's bus languages on the OnionStraws Rev 2.2 mod1 board: the older one (GEA2) and the newer one (GEA3).
 - First boot opens the module's own hotspot. What appears is the walkthrough, not ESPHome's stock Wi-Fi page.
-- Learning defaults to a quick check; a full scan is offered with its duration stated.
-- Two hands-on checks, each skippable: open and close the door, press Power.
+- Learning is the quick check. The full scan is under Help, with its duration stated.
+- Nothing hands-on has to be passed. After the check the door's reading is live, for the owner to try.
+- The walkthrough has four named steps, and joining Wi-Fi is the last tap.
 - Sites may have no Home Assistant: the module also serves a status page. Home Assistant assigns its own key.
 - Source in a public GitHub repository (`jdbressler/dryer-link`, MIT, (c) Snow Wood Tech); modules update themselves
   from its releases.
@@ -79,10 +80,14 @@ next restart.
   Assistant. GE says newer dryers keep 0x201B in step with 0x2053. Left as it is until seen on a real dryer.
 
 ### Checks
-- Door: 0x2012 is read every 0.4 s. Open seen, then closed seen, passes. Nothing within 45 s is "I didn't see the door
-  move". If the owner then carries on without it, the door entity is hidden: a door that never reports would
-  otherwise read "closed" forever. Skipping the check hides nothing.
-- Power: 0x2000 is read every 0.4 s; any change from its first value passes.
+- Door: 0x2012 is read every 0.4 s. Open seen, then closed seen, passes. Nothing within 45 s is "no change seen".
+  Leaving a watch that ended that way for anything but another door watch hides the door entity: a door that never
+  reports would otherwise read "closed" forever.
+- The page starts the door watch by itself when the check is finished and shows the reading. "Leave the door out"
+  stops the watch from that state, which hides the door. "Continue" must not: the owner may never have tried. So
+  the page starts the watch once more before stopping it. "Watch again" followed by a door that moves shows the
+  door again.
+- Power: 0x2000 is read every 0.4 s; any change from its first value passes. The page no longer uses it.
 
 ## What the module serves
 On the hotspot every address returns the walkthrough (that is what makes phones open it). The page's API:
@@ -99,9 +104,13 @@ On the hotspot every address returns the walkthrough (that is what makes phones 
 All of that exists only while the hotspot is up. On the home network the release build serves ESPHome's status page
 and nothing of its own. The test build (`setup_on_network: true`) also serves `/setup` and `/dl/...` there.
 
-When the module joins Wi-Fi, ESPHome shuts the hotspot at once, so the page never sees "joined". The page treats
-five failed requests in a row while joining as the normal ending ("That should be it"), says how to confirm it, and
-goes back to "That didn't work" if the hotspot answers again with a failed join.
+When the module joins Wi-Fi, ESPHome shuts the hotspot at once, and phones close the page when the network goes.
+So everything the owner needs afterwards is on the screen before the tap that joins ("One tap left"). A page that
+is still open treats five failed requests in a row while joining as the normal ending ("You should be connected")
+and says how to confirm it. A failed join brings back the Wi-Fi password screen with the password still in the box.
+
+The page carries its pictures (six WebP renders, about 115 kB) written into it at build time, which makes it
+about 140 kB gzipped. Opened as a plain file it loads them from `pictures/` instead.
 
 The web server runs on its own task. Everything it shares with the main loop sits behind one lock; requests from the
 page only set state, and the main loop does the bus and flash work.
@@ -212,7 +221,8 @@ See README, "What is tested". Plan for hardware: a spare module flashed through 
 dryer in place of the installed one, which stays untouched as the known-good fallback.
 
 ## Not done
-- **Hidden Wi-Fi networks** cannot be chosen in the walkthrough.
+- **Hidden Wi-Fi networks.** The walkthrough lets the owner type a network's name, but whether the module then
+  joins a hidden network has not been tried.
 - **Signed firmware**, and a second update address as a fallback.
 - **A trial channel** for releases (publish to a few modules first).
 - The final product name.

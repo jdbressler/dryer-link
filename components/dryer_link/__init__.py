@@ -3,6 +3,7 @@
 The walkthrough is setup.html next to this file. It is embedded gzipped, with its LIVE switch turned on so it
 talks to the module instead of its built-in pretend dryer.
 """
+import base64
 import gzip
 from pathlib import Path
 
@@ -33,6 +34,7 @@ CONF_AUTO_UPDATE = "auto_update"
 
 LIVE_OFF = "const LIVE = false;"
 LIVE_ON = "const LIVE = true;"
+PICTURES_SLOT = "{/*PICTURES*/}"  # where setup.html has its pictures written in
 
 # The 4 kB flash partition that holds this module's own setup password. tools/flash_module.py writes it when the
 # module is flashed; firmware updates never touch it. Keep in sync with label_esp32.cpp and that tool.
@@ -98,10 +100,19 @@ FINAL_VALIDATE_SCHEMA = _final_validate
 
 
 def _page_gz() -> bytes:
-    page = (Path(__file__).parent / "setup.html").read_text(encoding="utf-8")
-    if page.count(LIVE_OFF) != 1:
-        raise cv.Invalid(f"setup.html must contain '{LIVE_OFF}' exactly once")
-    return gzip.compress(page.replace(LIVE_OFF, LIVE_ON).encode("utf-8"), compresslevel=9, mtime=0)
+    here = Path(__file__).parent
+    page = (here / "setup.html").read_text(encoding="utf-8")
+    for slot in (LIVE_OFF, PICTURES_SLOT):
+        if page.count(slot) != 1:
+            raise cv.Invalid(f"setup.html must contain '{slot}' exactly once")
+    # The module serves the page as one file, and a phone on the setup network has nowhere else to get pictures
+    # from. So they are written into the page here. tests/host/gen_page.py does the same.
+    pictures = ", ".join(
+        f'{p.stem}: "data:image/webp;base64,{base64.b64encode(p.read_bytes()).decode("ascii")}"'
+        for p in sorted((here / "pictures").glob("*.webp"))
+    )
+    page = page.replace(PICTURES_SLOT, "{" + pictures + "}").replace(LIVE_OFF, LIVE_ON)
+    return gzip.compress(page.encode("utf-8"), compresslevel=9, mtime=0)
 
 
 async def to_code(config):

@@ -13,12 +13,14 @@ See "What is tested" below.
 
 1. On first power-up the module opens its own Wi-Fi network, named like the module: `dryer-link-xxxxxx`. The
    password is on the module's label, with a QR code that joins the network.
-2. Joining that network with a phone opens a walkthrough. It:
+2. Joining that network with a phone opens a walkthrough of four steps: plug in, check the dryer, join your
+   Wi-Fi, finish. It:
    - finds the dryer on either of GE's two buses (the older GEA2 or the newer GEA3),
    - reads what kind of appliance it is, and stops politely if it is not a dryer,
-   - learns which data points this dryer has: a quick check of about 2 minutes, or a full scan of about 12,
-   - offers two hands-on checks, each skippable: open and close the door, press Power,
-   - joins the home Wi-Fi last, because that closes the setup network and with it the page.
+   - learns which data points this dryer has, in about 2 minutes (a full scan of about 12 is under Help),
+   - then shows the door's reading live, for the owner to try if they like; nothing has to be passed,
+   - joins the home Wi-Fi as the last tap, because that closes the setup network and with it the page. What to
+     do afterwards is on the screen before that tap.
 3. Entities for things this dryer does not have are hidden, and those data points are never polled.
 4. Home Assistant finds the module on its own and assigns its own encryption key when it is added.
    Without Home Assistant, the module serves a status page at `http://dryer-link-xxxxxx.local`
@@ -36,9 +38,13 @@ It never sends a start command. What it can write is listed under "What it write
 - **Setup window.** The setup network closes 30 minutes after power-up if the module has not been set up. Home
   Assistant can add the module only during the first 30 minutes after a start. In both cases: unplug the module's
   cable for ten seconds and plug it back in.
-- **The end of the walkthrough.** When the module joins the home Wi-Fi it closes its setup network, so the page
-  says "That should be it" and lists what to do next. The green light on the module is on once it has joined. If
-  the setup network shows up again, the Wi-Fi password was wrong.
+- **The end of the walkthrough.** When the module joins the home Wi-Fi it closes its setup network, and the phone
+  closes the page with it. So the last screen ("One tap left") says what to do next before the owner taps Join.
+  A page that stays open says "You should be connected". The green light on the module is on once it has joined.
+  If the setup network shows up again, the Wi-Fi password was wrong.
+- **A door that does not report.** After the check the page shows the door's reading live. If the owner opens the
+  door and nothing changes, "Leave the door out" hides the door, so it never shows a stuck reading. Not trying it
+  hides nothing.
 - **A restart after setup is normal.** A few seconds after joining Wi-Fi the module restarts once, to apply what it
   learned (ESPHome only allows entities to be hidden while a device starts).
 - **Updates install themselves** when the dryer is not running, paused or waiting on a delayed start. The module
@@ -101,7 +107,7 @@ as any website does; the repository's owner gets no record of it.
   instead of being offered and doing nothing. (A GFD48GSSK0WW answers reads of 0x201B but has been documented as
   read-only.) Stop cannot be checked that way, because writing it would stop a cycle.
 
-Finding the dryer and the two hands-on checks only read. No start command exists in the firmware; on the
+Finding the dryer and watching the door only read. No start command exists in the firmware; on the
 GTD65GBSJ3WS every start command is acknowledged and ignored.
 
 ## Files
@@ -111,7 +117,8 @@ GTD65GBSJ3WS every start command is acknowledged and ignored.
 | `dryer-link.yaml` | The device configuration: pins, entities, the list of features a dryer may have, the version. |
 | `dryer-link-test.yaml` | Test build: the same plus network upload, no login, debug logging. Not for customers. |
 | `components/dryer_link/` | The component that finds and learns the dryer, serves the walkthrough and installs updates. |
-| `components/dryer_link/setup.html` | The walkthrough page. Opened as a plain file it runs against a pretend dryer. |
+| `components/dryer_link/setup.html` | The walkthrough page. Opened as a plain file it runs against a pretend dryer, with controls to pick what happens. |
+| `components/dryer_link/pictures/` | The page's pictures: renders of the board and the case. The build writes them into the page. |
 | `components/gea/` | The bus component, vendored from mguaylam/esphome-gea with additions (see its `CHANGES-dryer-link.md`). |
 | `flash.sh`, `tools/flash_module.py` | Flash a module through the USB-serial adapter and make its label. |
 | `tools/release.py` | Checks a built firmware, writes the update manifest, and checks the update address. |
@@ -184,12 +191,16 @@ On a computer, on every push:
   and the commands it gives the flashing program.
 
 By hand (`node tests/host/walk.js`, needs Playwright): the real walkthrough page in a phone-sized browser, clicked
-through from the first screen to the last, including a wrong Wi-Fi password and a page that is closed and reopened.
+through from the first screen to the last against the firmware's own logic. 98 checks, including a wrong Wi-Fi
+password, a page that is closed and reopened, a door that is never tried, one that is left out and one that then
+moves, and the owner choosing a password.
 
 Not tested anywhere yet:
 
-- Anything on a real module: the setup network and its password, how phones open the page, the join to Wi-Fi, the
-  status-page login, Home Assistant adoption, an update fetched from GitHub.
+- Anything on a real module: the setup network and its password, how phones open the page (now about 140 kB,
+  because of its pictures), the join to Wi-Fi, the status-page login, Home Assistant adoption, an update fetched
+  from GitHub.
+- Whether the three lights can be seen through the printed case. The page points at them.
 - A real dryer's timing. The pretend dryers use the frame format captured from a GTD65GBSJ3WS, but they are pretend.
 - The newer bus (GEA3) against a real appliance. Nobody involved has such a dryer.
 - Any GE dryer other than a GTD65GBSJ3WS. What is known about others comes from public sources (see DESIGN.md).
@@ -202,6 +213,9 @@ Not tested anywhere yet:
   BSD 3-Clause, (c) 2024 GE Appliances.
 - QR codes on the labels: [QR Code generator library](https://www.nayuki.io/page/qr-code-generator-library), MIT,
   (c) Project Nayuki (`tools/qrcodegen.py`).
+- The walkthrough's pictures are renders of the board and its case. Part models: the
+  [KiCad libraries](https://www.kicad.org/libraries/license/), CC BY-SA 4.0 with the KiCad exception. Case: after
+  mulcmu's, MIT.
 
 Dryer Link's own code is under the MIT licence (`LICENSE`), (c) 2026 Snow Wood Tech.
 This project is not affiliated with or endorsed by GE Appliances.
